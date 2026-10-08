@@ -91,6 +91,14 @@ function M.scan()
 end
 
 local function ensure_cache()
+
+-- Devuelve la lista completa de entries escaneadas. Ordenada por
+-- nombre (como hace scan). Útil para agrupar por categoría.
+function M.all_entries()
+    local c = ensure_cache()
+    return c.entries
+end
+
     if not cache then M.scan() end
     return cache
 end
