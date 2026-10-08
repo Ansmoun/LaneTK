@@ -50,6 +50,7 @@ M.DEFAULTS = {
         monitor       = "cursor",   -- cursor|primary|focused|<name>
         follow_cursor = true,
         visibility    = "smart",    -- always|smart|hidden
+        theme         = "dock",     -- dock|kde|win10|...
         -- position, height, width, style los define el estilo
         -- seleccionado en layout.lua, no acá. No los exponemos
         -- en config hasta que haga falta override explícito.
