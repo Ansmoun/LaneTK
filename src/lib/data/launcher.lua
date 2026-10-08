@@ -36,6 +36,18 @@ local function parse_desktop(path)
     if not fields["Name"] then return nil end
     if not fields["Exec"] then return nil end
 
+    -- Categories= viene como "Utility;TextEditor;" → split a tabla.
+    -- Keywords= igual.
+    local function split_semi(s)
+        local out = {}
+        if not s or s == "" then return out end
+        for w in s:gmatch("([^;]+)") do
+            w = w:match("^%s*(.-)%s*$")
+            if w ~= "" then out[#out + 1] = w end
+        end
+        return out
+    end
+
     local exec = fields["Exec"]
         :gsub("%%[uUfFdDnNickvm]", "")
         :gsub("%s+$", "")
@@ -46,6 +58,8 @@ local function parse_desktop(path)
         icon    = fields["Icon"] or "",
         comment = fields["Comment"] or "",
         path    = path,
+        categories = split_semi(fields["Categories"]),
+        keywords   = split_semi(fields["Keywords"]),
         kind    = "app",
     }
 end
