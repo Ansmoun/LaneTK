@@ -58,6 +58,7 @@ M.DEFAULTS = {
         anchor        = "dock",     -- dock|monitor-center|monitor-top|cursor|free
         gap           = 8,
         follow_dock   = true,
+        theme         = "sidebar",   -- sidebar|minimal|...
         size          = { w = 640, h = 460 },
         sections = {
             enabled   = false,      -- Fase 3
