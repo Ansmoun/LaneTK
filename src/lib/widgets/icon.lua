@@ -162,8 +162,16 @@ function Icon:draw(cr)
 end
 
 function Icon:on_mouse_press(mx, my, button)
-    if button == 1 and self.opts.on_click then
-        self.opts.on_click(self)
+    -- Soporta dos nombres de callback:
+    --   self._on_click       -> preferido. El Window no lo dispara
+    --                          en ButtonRelease, así que se ejecuta
+    --                          una sola vez.
+    --   self.opts.on_click   -> legacy. El Window lo dispara también
+    --                          en ButtonRelease con (self, detail),
+    --                          causando doble call.
+    local cb = self._on_click or self.opts.on_click
+    if button == 1 and cb then
+        cb(self)
     end
 end
 
