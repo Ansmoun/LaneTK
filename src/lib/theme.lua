@@ -148,6 +148,20 @@ function M.load(palette_path)
     t.telemetry   = p.telemetry or {}
 
     t.bg_rgb        = h2rgb(t.bg)
+    -- Fondo derivado del sidebar (barra lateral de secciones del
+    -- launcher). Prioridad: colors.bg_sidebar explícito > weights.sidebar
+    -- sobre bg > 0.65. Así una paleta sin la clave obtiene un tono
+    -- oscuro coherente sin tocar el archivo.
+    local sidebar_factor = (p.weights and p.weights.sidebar) or 0.45
+    t.bg_sidebar = p.colors.bg_sidebar
+                   or (function()
+                        local d = G.darken(h2rgb(t.bg), sidebar_factor)
+                        return string.format("#%02x%02x%02x",
+                            math.floor(d[1] * 255 + 0.5),
+                            math.floor(d[2] * 255 + 0.5),
+                            math.floor(d[3] * 255 + 0.5))
+                      end)()
+    t.bg_sidebar_rgb = h2rgb(t.bg_sidebar)
     t.bg_card_rgb   = h2rgb(t.bg_card)
     t.bg_focus_rgb  = h2rgb(t.bg_focus)
     t.separator_rgb = h2rgb(t.separator)
@@ -223,6 +237,16 @@ function M.reload_in_place(T, palette_path)
     T.telemetry   = p.telemetry or {}
 
     T.bg_rgb        = h2rgb(T.bg)
+    local sidebar_factor = (p.weights and p.weights.sidebar) or 0.45
+    T.bg_sidebar = p.colors.bg_sidebar
+                   or (function()
+                        local d = G.darken(h2rgb(T.bg), sidebar_factor)
+                        return string.format("#%02x%02x%02x",
+                            math.floor(d[1] * 255 + 0.5),
+                            math.floor(d[2] * 255 + 0.5),
+                            math.floor(d[3] * 255 + 0.5))
+                      end)()
+    T.bg_sidebar_rgb = h2rgb(T.bg_sidebar)
     T.bg_card_rgb   = h2rgb(T.bg_card)
     T.bg_focus_rgb  = h2rgb(T.bg_focus)
     T.separator_rgb = h2rgb(T.separator)

@@ -170,8 +170,8 @@ function M.group(entries, history)
 
     -- Orden de aparición: siempre las mismas dos primeras, después
     -- solo las secciones con contenido.
-    g.order[#g.order + 1] = "recientes"
-    g.order[#g.order + 1] = "todas"
+    if #g["recientes"] > 0 then g.order[#g.order + 1] = "recientes" end
+    if #g["todas"]     > 0 then g.order[#g.order + 1] = "todas"     end
     for _, s in ipairs(M.SECTIONS) do
         if s.id ~= "recientes" and s.id ~= "todas" then
             if #g[s.id] > 0 then

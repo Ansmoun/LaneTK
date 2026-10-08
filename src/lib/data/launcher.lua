@@ -92,6 +92,10 @@ end
 
 local function ensure_cache()
 
+
+    if not cache then M.scan() end
+    return cache
+end
 -- Devuelve la lista completa de entries escaneadas. Ordenada por
 -- nombre (como hace scan). Útil para agrupar por categoría.
 function M.all_entries()
@@ -99,9 +103,6 @@ function M.all_entries()
     return c.entries
 end
 
-    if not cache then M.scan() end
-    return cache
-end
 
 local function load_history()
     local f = io.open(HISTORY_FILE, "r")
