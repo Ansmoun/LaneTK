@@ -297,6 +297,17 @@ function Session:watch(cb)
     table.insert(self.watch_cbs, cb)
 end
 
+-- Desregistra callbacks. Con scope, solo borra los de ese scope.
+-- Sin scope, borra todos (scope y global).
+function Session:unwatch(scope)
+    if not scope then
+        self.scope_cbs = {}
+        self.watch_cbs = {}
+        return
+    end
+    if self.scope_cbs then self.scope_cbs[scope] = nil end
+end
+
 -- Desregistra el cliente. Llamar al salir del daemon.
 function Session:close()
     if self.poll_timer then
