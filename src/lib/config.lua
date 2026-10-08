@@ -47,17 +47,22 @@ local M = {}
 M.DEFAULTS = {
     bar = {
         enabled       = true,
-        monitor       = "cursor",   -- cursor|primary|focused|<name>
-        follow_cursor = true,
+        monitor       = nil,        -- nil = lo que diga el tema. cursor|primary|focused|<name>
+        follow_cursor = nil,        -- nil = lo que diga el tema
         visibility    = "smart",    -- always|smart|hidden
         theme         = "dock",     -- dock|kde|win10|...
+        -- Overrides de geometría. nil = usar el default del tema.
+        position      = nil,        -- top|bottom|left|right
+        height        = nil,        -- <px>
+        margin        = nil,        -- {top, right, bottom, left}
         -- position, height, width, style los define el estilo
         -- seleccionado en layout.lua, no acá. No los exponemos
         -- en config hasta que haga falta override explícito.
     },
     launcher = {
-        anchor        = "dock",     -- dock|monitor-center|monitor-top|cursor|free
-        gap           = 8,
+        anchor        = "dock",     -- dock|monitor-center|monitor-top|monitor-{top,bottom}-{left,right}|cursor|start|free
+        gap           = 8,          -- separación del dock (anchor=dock)
+        margin        = 12,         -- margen desde el borde (anchors monitor-*)
         follow_dock   = true,
         theme         = "sidebar",   -- sidebar|minimal|...
         size          = { w = 640, h = 460 },
