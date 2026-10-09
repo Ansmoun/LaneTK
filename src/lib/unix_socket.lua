@@ -53,6 +53,20 @@ ffi.cdef[[
     int fcntl(int fd, int cmd, ...);
 ]]
 
+-- Ignorar SIGPIPE. Escribir a un socket que el cliente ya cerró es
+-- normal en un servidor: el kernel manda SIGPIPE y, sin handler,
+-- mata el proceso silenciosamente. Con SIG_IGN, write() devuelve
+-- EPIPE y el servidor sigue vivo.
+ffi.cdef[[
+    typedef void (*sighandler_t)(int);
+    sighandler_t signal(int signum, sighandler_t handler);
+]]
+do
+    local SIGPIPE = 13
+    local SIG_IGN = ffi.cast("sighandler_t", 1)
+    ffi.C.signal(SIGPIPE, SIG_IGN)
+end
+
 local AF_UNIX     = 1
 local SOCK_STREAM = 1
 local SOCK_NONBLOCK = 0x800   -- x86_64 Linux
