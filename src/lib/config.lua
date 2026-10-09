@@ -71,10 +71,6 @@ M.DEFAULTS = {
             builtin   = true,       -- Recientes + Todas siempre visibles
         },
     },
-    coupling = {
-        launcher_open_forces_bar     = true,
-        dock_move_reanchors_launcher = true,
-    },
 }
 
 -- ─────────────────────────────────────────────────────────────────
