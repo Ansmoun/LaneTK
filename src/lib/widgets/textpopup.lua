@@ -8,7 +8,13 @@
 --       width = 640, height = 480,
 --       meta  = { { "Nivel", "E" }, { "PID", "12345" } },
 --       body  = "FATAL EXCEPTION: main\n\tat Foo.bar(Foo.java:42)...",
+--       content = widget,           -- alternativa a body
+--       anchor_rect = {x,y,w,h},    -- posicion exacta, ignora parent
+--       actions = { { label=..., on_click=... } },
 --   })
+--
+-- Siempre trae un boton "×" en el extremo derecho del header que
+-- cierra el popup. Las actions (si las hay) van antes del ×.
 
 local Window = require("lib.window")
 local Server = require("lib.server")
@@ -139,16 +145,33 @@ function M.show(srv, parent_win, theme, opts)
     local W = opts.width  or 720
     local H = opts.height or 480
 
-    -- Posicion: centrado sobre la ventana padre si esta; si no,
-    -- centrado en el monitor del cursor.
+    -- Posicion.
+    --   Si opts.anchor_rect: usar tal cual (x, y, w, h absolutos).
+    --   Si no: centrado en el monitor del cursor.
     local px, py = 0, 0
-    if parent_win then
-        px = parent_win.x + math.floor((parent_win.width  - W) / 2)
-        py = parent_win.y + math.floor((parent_win.height - H) / 2)
+    if opts.anchor_rect then
+        local a = opts.anchor_rect
+        px, py = a.x or 0, a.y or 0
+        if a.w then W = a.w end
+        if a.h then H = a.h end
     else
-        local cx, cy = xcb.query_pointer(srv.conn)
-        if cx then px = cx - math.floor(W / 2) end
-        if cy then py = cy - math.floor(H / 2) end
+        do
+            local cx, cy = xcb.query_pointer(srv.conn)
+            local scr_x, scr_y, scr_w, scr_h = 0, 0, 1024, 768
+            local ok_screens, screens = pcall(require, "lib.screens")
+            if ok_screens and screens and screens.list then
+                for _, m in ipairs(screens.list()) do
+                    if cx and cy
+                       and cx >= m.x and cx < m.x + m.w
+                       and cy >= m.y and cy < m.y + m.h then
+                        scr_x, scr_y, scr_w, scr_h = m.x, m.y, m.w, m.h
+                        break
+                    end
+                end
+            end
+            px = scr_x + math.floor((scr_w - W) / 2)
+            py = scr_y + math.floor((scr_h - H) / 2)
+        end
     end
 
     local title_txt = opts.title or "Detalle"
@@ -160,34 +183,48 @@ function M.show(srv, parent_win, theme, opts)
     }
 
     -- Botones de accion al lado derecho del titulo. Cada uno cierra
-    -- el popup y ejecuta su on_click.
+    -- el popup y ejecuta su on_click. Al final siempre va un boton
+    -- "×" que solo cierra.
     local header_row
-    if opts.actions and #opts.actions > 0 then
-        local btn_children = {
-            { widget = header, weight = 1 },
-        }
-        for _, a in ipairs(opts.actions) do
-            local btn
-            btn = require("lib.widgets.button").new {
-                text = a.label,
-                font = "DejaVu Sans 10",
-                flat = true,
-                padding_x = 10, padding_y = 4, corner_radius = 5,
-                color_hover = theme.bg_focus_rgb,
-                color_text  = theme.fg_rgb,
-                on_click    = function()
-                    -- Cierra el popup primero, luego la accion.
-                    if a.on_click then a.on_click() end
-                end,
-            }
-            btn_children[#btn_children + 1] = { widget = btn, weight = 0 }
+    do
+        local btn_children = { { widget = header, weight = 1 } }
+        if opts.actions and #opts.actions > 0 then
+            for _, a in ipairs(opts.actions) do
+                local btn
+                btn = require("lib.widgets.button").new {
+                    text = a.label,
+                    font = "DejaVu Sans 10",
+                    flat = true,
+                    padding_x = 10, padding_y = 4, corner_radius = 5,
+                    color_hover = theme.bg_focus_rgb,
+                    color_text  = theme.fg_rgb,
+                    on_click    = function()
+                        if a.on_click then a.on_click() end
+                    end,
+                }
+                btn_children[#btn_children + 1] = { widget = btn, weight = 0 }
+            end
         end
+        -- Botón cerrar "×". Se crea acá y su on_click se reemplaza
+        -- abajo cuando la closure `close` exista.
+        local btn_x
+        btn_x = require("lib.widgets.button").new {
+            text = "×",
+            font = "DejaVu Sans Bold 14",
+            flat = true,
+            padding_x = 10, padding_y = 2, corner_radius = 5,
+            color_hover = theme.urgent_rgb or { 0.6, 0.25, 0.25 },
+            color_text  = theme.fg_rgb,
+        }
+        btn_children[#btn_children + 1] = { widget = btn_x, weight = 0 }
         header_row = Group.new {
-            orientation = "horizontal", spacing = 8,
+            orientation = "horizontal", spacing = 6,
             children = btn_children,
         }
-    else
-        header_row = header
+        -- Guardar para enganchar close después.
+        -- (no se puede referenciar close acá porque todavia no existe)
+        opts._btn_x_holder = opts._btn_x_holder or {}
+        opts._btn_x_holder.btn_x = btn_x
     end
 
     local children = { { widget = header_row, weight = 0 } }
@@ -213,20 +250,50 @@ function M.show(srv, parent_win, theme, opts)
         children[#children + 1] = { widget = kv, weight = 0 }
     end
 
-    -- Separador fino.
-    children[#children + 1] = { widget = Text.new {
-        text = "", font = "DejaVu Sans 1", min_height = 6,
-        r = theme.separator_rgb[1], g = theme.separator_rgb[2], b = theme.separator_rgb[3],
-    }, weight = 0 }
+    if opts.content then
+        -- Widget arbitrario. Envolver en un ScrollView con
+        -- ScrollBar siempre visible: el content puede ser mas alto
+        -- que la ventana y sin scroll se recortaria.
+        local ScrollView = require("lib.widgets.scrollview")
+        local ScrollBar  = require("lib.widgets.scrollbar")
+        local ScrollLink = require("lib.widgets.scrolllink")
 
-    -- Ancho disponible para wrap: restamos padding de la ventana
-    -- (14*2) y ancho del scrollbar (14) mas un margen de seguridad
-    -- para el padding interno del ScrollView.
-    local avail = W - 28 - 14 - 20
-    children[#children + 1] = {
-        widget = make_body(theme, opts.body or "", avail),
-        weight = 1,
-    }
+        local _, ch = opts.content:askMinMax(0, 0, 0, 0)
+        local sv = ScrollView.new {
+            content   = opts.content,
+            content_h = ch or 200,
+        }
+        local sb = ScrollBar.new {
+            orientation = "vertical",
+            width = 14, thickness = 4, handle_r = 6,
+            step = 60, auto_hide = false,
+            color_handle = theme.accent,
+            color_track  = theme.separator,
+        }
+        ScrollLink.link(sv, sb)
+
+        local sv_row = Group.new {
+            orientation = "horizontal", spacing = 0,
+            children = {
+                { widget = sv, weight = 1 },
+                { widget = sb, weight = 0 },
+            },
+        }
+        children[#children + 1] = { widget = sv_row, weight = 1 }
+    else
+        -- Separador fino.
+        children[#children + 1] = { widget = Text.new {
+            text = "", font = "DejaVu Sans 1", min_height = 6,
+            r = theme.separator_rgb[1], g = theme.separator_rgb[2],
+            b = theme.separator_rgb[3],
+        }, weight = 0 }
+
+        local avail = W - 28 - 14 - 20
+        children[#children + 1] = {
+            widget = make_body(theme, opts.body or "", avail),
+            weight = 1,
+        }
+    end
 
     local root = Group.new {
         orientation = "vertical", spacing = 8, padding = 14,
@@ -294,12 +361,34 @@ function M.show(srv, parent_win, theme, opts)
 
     win:set_root(root)
 
-    -- Instalar el interceptor en el padre. Cuando el usuario
-    -- clickee la ventana padre, el click se consume y el popup se
-    -- cierra. Los clicks DENTRO del popup van a la ventana del
-    -- popup, no a la padre, asi que no lo disparan.
-    if parent_win then
-        parent_win._click_interceptor = interceptor_ref
+    -- Enganchar el botón × a close().
+    if opts._btn_x_holder and opts._btn_x_holder.btn_x then
+        opts._btn_x_holder.btn_x.opts.on_click = close
+    end
+
+    -- Instalar el interceptor en TODAS las ventanas del server
+    -- excepto el popup. Los clicks sobre cualquier otra ventana
+    -- (la padre, otra ventana de la misma app) cierran el popup.
+    -- Antes solo se instalaba en parent_win, que podia no ser la
+    -- ventana correcta segun el orden de pairs().
+    local intercepted_wins = {}
+    for _, w in pairs(srv.windows or {}) do
+        if w ~= win then
+            w._click_interceptor = interceptor_ref
+            intercepted_wins[#intercepted_wins + 1] = w
+        end
+    end
+
+    -- Patch de close para limpiar todos los interceptores.
+    local orig_close = close
+    close = function()
+        for _, w in ipairs(intercepted_wins) do
+            if w._click_interceptor == interceptor_ref then
+                w._click_interceptor = nil
+            end
+        end
+        intercepted_wins = {}
+        orig_close()
     end
 
     return {

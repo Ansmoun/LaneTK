@@ -186,7 +186,25 @@ function Table.new(opts)
         min_height = self.row_height * (opts.visible_rows or 14),
         compare    = opts.compare,
         on_click   = function(item)
+            -- Detección de doble click (mismo patrón que breadcrumb).
+            local now = require("lib.timer").now_ms()
+            local id  = opts.row_id and opts.row_id(item)
+                        or (item and item.pkg)
+                        or tostring(item)
+            local is_double = (self._last_click_id == id)
+                and (now - self._last_click_t) < 400
+            if is_double then
+                self._last_click_t  = 0
+                self._last_click_id = nil
+                if opts.on_double then opts.on_double(item) end
+                -- En doble click, no disparar on_select.
+                self:damage()
+                return
+            end
+            self._last_click_t  = now
+            self._last_click_id = id
             self._selected = item
+            self:damage()
             if opts.on_select then opts.on_select(item) end
         end,
         on_right_click = function(item)
@@ -197,6 +215,14 @@ function Table.new(opts)
     self.list.draw_row = function(cr, item, idx, y, rh, width, hover)
         self:_draw_row(cr, item, idx, y, rh, width, hover)
     end
+    -- Bug #2 del toolkit: el Window dispara active.opts.on_click en
+    -- ButtonRelease (con args erroneos). Con el callback todavia en
+    -- opts, el ScrollView lo recibe DOS veces: una en
+    -- on_mouse_press (item, idx) y otra en el release (list, button).
+    -- La segunda pisaba la seleccion con el widget en vez del item.
+    -- Neutralizamos la copia en opts; el callback real vive en
+    -- self.list.on_click y se dispara solo una vez.
+    self.list.opts.on_click = nil
 
     self.slider = ScrollBar.new {
         orientation  = "vertical",
@@ -260,9 +286,53 @@ function Table:_draw_row(cr, item, idx, y, rh, width, hover)
         local r, g, b = G.hex_to_rgba(color)
         cairo.save(cr)
         cairo.rectangle(cr, x, y, widths[i], rh); cairo.clip(cr)
-        draw_aligned(cr, text, font,
-            { r = r, g = g, b = b },
-            x, y, widths[i], rh, col.align or "left")
+
+        -- Icono opcional. col.reserve_icon (px) reserva espacio
+        -- siempre, aunque el icono no este cargado todavia.
+        local icon_w = 0
+        if col.reserve_icon and col.reserve_icon > 0 then
+            icon_w = col.reserve_icon
+        end
+        if self.opts.cell_icon then
+            local surface = self.opts.cell_icon(item, col.key)
+            if surface then
+                local sw = cairo.surface_width(surface)
+                local sh = cairo.surface_height(surface)
+                if sw and sw > 0 and sh and sh > 0 then
+                    -- Tamano: el que pida la columna o el maximo
+                    -- que quepa en la fila.
+                    local max_sz = col.icon_size or (rh - 6)
+                    local avail_w = (col.reserve_icon or (rh - 6))
+                    local icon_sz = math.min(max_sz, avail_w)
+                    local scale = math.min(icon_sz / sw, icon_sz / sh)
+                    local dw, dh = sw * scale, sh * scale
+                    local ix = x + 4
+                    local iy = y + (rh - dh) / 2
+                    cairo.draw_surface(cr, surface, ix, iy, dw, dh)
+                    if not col.reserve_icon then
+                        icon_w = dw + 8
+                    end
+                end
+            end
+        end
+
+        if icon_w > 0 then
+            local tw = require("lib.pango").measure(text, font)
+            local tx = x + icon_w
+            if col.align == "right" then
+                tx = x + widths[i] - tw
+            elseif col.align == "center" then
+                tx = x + icon_w + (widths[i] - icon_w - tw) / 2
+            end
+            local _, th = require("lib.pango").measure(text, font)
+            local ty = y + (rh - th) / 2
+            require("lib.pango").draw_text(cr, tx, ty, text, font,
+                { r = r, g = g, b = b })
+        else
+            draw_aligned(cr, text, font,
+                { r = r, g = g, b = b },
+                x, y, widths[i], rh, col.align or "left")
+        end
         cairo.restore(cr)
         x = x + widths[i] + COL_GAP
     end

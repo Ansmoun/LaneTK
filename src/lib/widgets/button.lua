@@ -62,7 +62,15 @@ function Button:set_colors(colors)
     if type(colors) ~= "table" then return end
     if colors.normal  then self.color_normal  = colors.normal  end
     if colors.hover   then self.color_hover   = colors.hover   end
-    if colors.pressed then self.color_pressed = colors.pressed end
+    if colors.pressed then
+        self.color_pressed = colors.pressed
+    elseif colors.normal then
+        -- Si el consumidor cambio el normal pero no el pressed,
+        -- mantenerlos coherentes. Sin esto, un click sobre una
+        -- pill recien activada pintaba con el pressed viejo
+        -- (oscuro) hasta el siguiente redraw completo.
+        self.color_pressed = colors.normal
+    end
     if colors.border  then self.color_border  = colors.border  end
     if colors.text    then self.color_text    = colors.text    end
     self:damage()
@@ -88,6 +96,13 @@ function Button:draw(cr)
     elseif self.hover then
         bg = self.color_hover
     elseif not self.flat then
+        bg = self.color_normal
+    elseif self.color_normal
+       and not (self.color_normal[1] == 0
+            and self.color_normal[2] == 0
+            and self.color_normal[3] == 0) then
+        -- flat=true pero el consumidor paso un color_normal no-negro
+        -- (no el sentinel {0,0,0}): pintar fondo.
         bg = self.color_normal
     end
 
