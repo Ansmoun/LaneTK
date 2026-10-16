@@ -21,7 +21,7 @@ ScrollView.__index = ScrollView
 
 -- opts:
 --   row_height      : alto de cada fila (default 18)
---   draw_row        : function(cr, item, idx, y, row_h, width, hover, self)
+--   draw_row        : function(cr, item, idx, y, row_h, width, hover, self, scroll_x)
 --                     Obligatorio. Debe dibujar el item en (0, y) y
 --                     hasta (width, y + row_h).
 --   on_click        : function(item, idx)
@@ -41,6 +41,14 @@ function ScrollView.new(opts)
     self.items      = {}
     self.offset     = 0
     self.offset_max = 0
+    -- Scroll horizontal. offset_x se pasa a draw_row como 8vo
+    -- argumento para que el consumidor decida como aplicarlo (por
+    -- ejemplo, dibujar columnas fijas o texto largo). content_w
+    -- lo setea el consumidor via set_content_width; offset_x_max
+    -- se recalcula en _recalc_max.
+    self.offset_x     = 0
+    self.offset_x_max = 0
+    self.content_w    = 0
     self.hover_idx  = -1
     self.change_cbs = {}
 
@@ -61,7 +69,8 @@ end
 function ScrollView:_notify(silent)
     if silent then return end
     for _, fn in ipairs(self.change_cbs) do
-        fn(self.offset, self.offset_max)
+        fn(self.offset, self.offset_max,
+           self.offset_x, self.offset_x_max)
     end
 end
 
@@ -69,6 +78,7 @@ function ScrollView:_recalc_max()
     local view_h = self:getHeight()
     self.offset_max = math.max(0, #self.items * self.row_height - view_h)
     if self.offset > self.offset_max then self.offset = self.offset_max end
+    self:_recalc_offset_x_max()
 end
 
 -- Compara dos items para decidir si una fila necesita repintado.
@@ -146,11 +156,48 @@ end
 
 function ScrollView:get_offset()     return self.offset end
 function ScrollView:get_offset_max() return self.offset_max end
+
+-- Scroll horizontal. El consumidor decide content_w (ancho total
+-- del contenido virtual). offset_x se pasa a draw_row.
+function ScrollView:set_offset_x(px, silent)
+    px = px or 0
+    if px < 0 then px = 0 end
+    if px > self.offset_x_max then px = self.offset_x_max end
+    if px == self.offset_x then return end
+    self.offset_x = px
+    if not silent then
+        self:damage()
+        self:_notify(false)
+    end
+end
+
+function ScrollView:get_offset_x()     return self.offset_x end
+function ScrollView:get_offset_x_max() return self.offset_x_max end
+
+function ScrollView:set_content_width(w)
+    w = w or 0
+    if w == self.content_w then return end
+    self.content_w = w
+    self:_recalc_offset_x_max()
+    self:set_offset_x(self.offset_x)  -- re-clamp
+end
+
+function ScrollView:get_content_width() return self.content_w end
+
+function ScrollView:_recalc_offset_x_max()
+    local visible = self:getWidth()
+    local m = self.content_w - visible
+    if m < 0 then m = 0 end
+    self.offset_x_max = m
+    if self.offset_x > m then self.offset_x = m end
+    if self.offset_x < 0 then self.offset_x = 0 end
+end
 function ScrollView:get_row_height() return self.row_height end
 function ScrollView:get_count()      return #self.items end
 
 function ScrollView:layout(x0, y0, x1, y1)
     Area.layout(self, x0, y0, x1, y1)
+    self:_recalc_offset_x_max()
     self:_recalc_max()
 end
 
@@ -189,7 +236,7 @@ function ScrollView:draw(cr)
             cairo.new_path(cr)
             cairo.translate(cr, x, 0)
             self.draw_row(cr, self.items[idx], idx, ry, row_h, w,
-                          self.hover_idx == idx, self)
+                          self.hover_idx == idx, self, self.offset_x)
             cairo.new_path(cr)
             cairo.restore(cr)
         end
@@ -259,9 +306,7 @@ end
 
 function ScrollView:on_mouse_press(mx, my, button)
     -- Si el servidor está bloqueando input (un modal acaba de
-    -- cerrarse por un click fuera), ignorar. Sin esto, el release
-    -- que cierra el ContextMenu se propaga al listado y abre la
-    -- carpeta bajo el cursor sin que el usuario lo haya pedido.
+    -- cerrarse por un click fuera), ignorar.
     if self.window and self.window.server
        and self.window.server.is_input_blocked
        and self.window.server:is_input_blocked() then
