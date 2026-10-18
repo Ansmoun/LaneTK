@@ -60,11 +60,11 @@ function Prompt:show(opts)
       local dirs = {}
       local tk = os.getenv("LANETK_DIR")
       if tk and tk ~= "" then
-        dirs[#dirs+1] = tk .. "/icons-src/awesome/tabs/" .. name
+        dirs[#dirs+1] = tk .. "/icons-src/ui/tabs/" .. name
       end
       dirs[#dirs+1] = (os.getenv("HOME") or "") ..
-        "/proyectos/lanetk/icons-src/awesome/tabs/" .. name
-      dirs[#dirs+1] = "/opt/lanetk/icons-src/awesome/tabs/" .. name
+        "/proyectos/lanetk/icons-src/ui/tabs/" .. name
+      dirs[#dirs+1] = "/opt/lanetk/icons-src/ui/tabs/" .. name
       for _, pp in ipairs(dirs) do
         local f = io.open(pp, "r")
         if f then f:close(); return pp end

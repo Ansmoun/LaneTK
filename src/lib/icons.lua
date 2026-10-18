@@ -8,11 +8,11 @@
 -- apunta al lugar correcto sin configuración extra.
 --
 -- Los nombres se indexan por todos sus sufijos. Para el archivo
--- icons-src/awesome/tabs/home.svg son válidos:
+-- icons-src/ui/tabs/home.svg son válidos:
 --     home
 --     tabs/home
---     awesome/tabs/home
--- y con extensión: home.svg, tabs/home.svg, awesome/tabs/home.svg.
+--     ui/tabs/home
+-- y con extensión: home.svg, tabs/home.svg, ui/tabs/home.svg.
 --
 -- Para icons-png/88/files/folder.png: folder, files/folder, y sus
 -- variantes con .png. El directorio de tamaño se descarta.
@@ -55,8 +55,8 @@ M.detect_lanetk_root = detect_lanetk_root
 -- ── Índice ────────────────────────────────────────────────────────
 
 -- Registra un archivo en el índice bajo todos sus sufijos, con y sin
--- extensión. Ej: rel="awesome/tabs/home.svg" produce las claves
--- awesome/tabs/home.svg, awesome/tabs/home, tabs/home.svg,
+-- extensión. Ej: rel="ui/tabs/home.svg" produce las claves
+-- ui/tabs/home.svg, ui/tabs/home, tabs/home.svg,
 -- tabs/home, home.svg, home.
 local function index_file(idx, full_path, rel_path)
     local ext = rel_path:match("%.([^.]+)$")
