@@ -356,6 +356,15 @@ function M.show(srv, parent_win, theme, opts)
                and parent_win._click_interceptor == interceptor_ref then
                 parent_win._click_interceptor = nil
             end
+            -- Hook externo para que el consumidor libere recursos
+            -- (timers, sub-widgets con start/stop) al cerrar.
+            if opts.on_close then
+                local ok, err = pcall(opts.on_close)
+                if not ok then
+                    require("lib.log").warn("textpopup",
+                        "on_close fallo: %s", tostring(err))
+                end
+            end
         end,
     })
 

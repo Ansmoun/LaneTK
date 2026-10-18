@@ -31,7 +31,14 @@ function M.async_shell(srv, cmd, cb)
         return
     end
     f:write("#!/bin/sh\n")
-    f:write(cmd .. " > " .. out_file .. " 2> " .. err_file .. "\n")
+    -- ( ... ) envuelve el cmd en un subshell para que la
+    -- redirección aplique a TODO el bloque. Sin esto, con un
+    -- cmd multi-línea (script con heredoc o varios comandos
+    -- separados por ;), el "> out 2> err" se aplica solo al
+    -- último comando y el resto de la salida se pierde.
+    f:write("(\n")
+    f:write(cmd .. "\n")
+    f:write(") > " .. out_file .. " 2> " .. err_file .. "\n")
     f:write("echo $? > " .. done_file .. "\n")
     f:write("rm -f " .. sh_file .. "\n")
     f:close()
@@ -79,6 +86,77 @@ function M.async_shell(srv, cmd, cb)
         os.remove(done_file)
     end
 
+    return h
+end
+
+-- async_run: variante de async_shell con timeout y firma
+-- cb(ok, out, err), donde ok es boolean.
+--
+-- Uso:
+--   A.async_run(srv, "nmcli ...", 5, function(ok, out, err) ... end)
+--
+-- El timeout es real: si el comando no termina en timeout_s
+-- segundos, se cancela el handle y se invoca cb(false, "", "timeout").
+-- code == -1 en async_shell (spawn fail) se traduce a
+-- cb(false, "", "spawn fail" o el err que devolvio el spawn).
+--
+-- Ver tambien async_run_key para serializacion por clave.
+function M.async_run(srv, cmd, timeout_s, cb)
+    timeout_s = timeout_s or 10
+    local finished = false
+    local tmr
+
+    local function fire(ok, out, err)
+        if finished then return end
+        finished = true
+        if tmr then tmr:cancel(); tmr = nil end
+        local p, e = pcall(cb, ok, out or "", err or "")
+        if not p then
+            io.stderr:write("async_run cb error: " .. tostring(e) .. "\n")
+        end
+    end
+
+    local h = M.async_shell(srv, cmd, function(code, out, err)
+        if finished then return end
+        if code == -1 then
+            fire(false, "", (err ~= "" and err) or "spawn fail")
+        else
+            fire(code == 0, out, err)
+        end
+    end)
+
+    tmr = srv:add_timeout(timeout_s * 1000, function()
+        tmr = nil
+        if finished then return end
+        if h and h.cancel then h.cancel() end
+        fire(false, "", "timeout")
+    end)
+
+    return h
+end
+
+local _inflight = {}
+
+-- async_run_key: como async_run pero serializa por key. Si ya hay
+-- un comando en vuelo con esa key, se invoca cb(false, "", "busy")
+-- en vez de lanzar otro. Util para no disparar 3 nmcli en paralelo
+-- cuando dos tabs piden lo mismo en el mismo tick.
+function M.async_run_key(srv, key, cmd, timeout_s, cb)
+    if _inflight[key] then
+        cb(false, "", "busy")
+        return nil
+    end
+    _inflight[key] = true
+    local h = M.async_run(srv, cmd, timeout_s, function(ok, out, err)
+        _inflight[key] = nil
+        cb(ok, out, err)
+    end)
+    -- Si cb se disparo sincronicamente (p.ej. spawn fail),
+    -- _inflight[key] ya esta en nil y no hay que sobreescribirlo
+    -- con un handle muerto.
+    if _inflight[key] then
+        _inflight[key] = h
+    end
     return h
 end
 
