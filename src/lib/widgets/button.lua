@@ -46,9 +46,19 @@ function Button.new(opts)
         self.color_text    = opts.color_text    or { 0.95, 0.95, 0.95 }
     end
 
+    -- Icono opcional a la izquierda del texto. El icono se tiñe
+    -- con color_text en draw(). No interactúa con hover/press.
+    self.icon_surface = opts.icon_surface
+    self.icon_size    = opts.icon_size or 12
+    self.icon_gap     = opts.icon_gap  or 6
+
     self.text_w, self.text_h = pango.measure(self.text, self.font)
-    self.min_w = self.text_w + self.padding_x * 2
+    local icon_w = self.icon_surface and (self.icon_size + self.icon_gap) or 0
+    self.min_w = icon_w + self.text_w + self.padding_x * 2
     self.min_h = self.text_h + self.padding_y * 2
+    if self.icon_surface and self.icon_size + self.padding_y * 2 > self.min_h then
+        self.min_h = self.icon_size + self.padding_y * 2
+    end
     self.max_w = self.min_w
     self.max_h = self.min_h
 
@@ -79,8 +89,12 @@ end
 function Button:set_text(text)
     self.text = text
     self.text_w, self.text_h = pango.measure(self.text, self.font)
-    self.min_w = self.text_w + self.padding_x * 2
+    local icon_w = self.icon_surface and (self.icon_size + self.icon_gap) or 0
+    self.min_w = icon_w + self.text_w + self.padding_x * 2
     self.min_h = self.text_h + self.padding_y * 2
+    if self.icon_surface and self.icon_size + self.padding_y * 2 > self.min_h then
+        self.min_h = self.icon_size + self.padding_y * 2
+    end
     self.max_w = self.min_w
     self.max_h = self.min_h
     self:damage()
@@ -120,12 +134,28 @@ function Button:draw(cr)
         cairo.stroke(cr)
     end
 
-    -- Texto centrado
-    local tx = x + (w - self.text_w) / 2
-    local ty = y + (h - self.text_h) / 2
     local c = self.color_text
-    pango.draw_text(cr, tx, ty, self.text, self.font,
-        { r = c[1], g = c[2], b = c[3] })
+    local text_rgb = { r = c[1], g = c[2], b = c[3] }
+
+    -- (icono + texto) centrado como bloque. Sin icono es el caso
+    -- previo (texto centrado solo).
+    if self.icon_surface then
+        local icon_w   = self.icon_size
+        local icon_gap = self.icon_gap
+        local total_w  = icon_w + icon_gap + self.text_w
+        local ix = x + (w - total_w) / 2
+        local iy = y + (h - self.icon_size) / 2
+        require("lib.cairo").draw_surface_tinted(cr, self.icon_surface,
+            ix, iy, self.icon_size, self.icon_size,
+            c[1], c[2], c[3])
+        local tx = ix + icon_w + icon_gap
+        local ty = y + (h - self.text_h) / 2
+        pango.draw_text(cr, tx, ty, self.text, self.font, text_rgb)
+    else
+        local tx = x + (w - self.text_w) / 2
+        local ty = y + (h - self.text_h) / 2
+        pango.draw_text(cr, tx, ty, self.text, self.font, text_rgb)
+    end
 end
 
 return Button

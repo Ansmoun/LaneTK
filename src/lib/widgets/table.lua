@@ -110,6 +110,24 @@ function Header:draw(cr)
     local widths = compute_cols(cols, avail)
     local font = self.table.opts.header_font or "DejaVu Sans Bold 10"
 
+    -- Fondo tenue del header (distinto de las filas) + borde
+    -- inferior 1px que separa del listado.
+    if T and T.bg_focus then
+        local r, g, b = G.hex_to_rgba(T.bg_focus)
+        cairo.set_rgba(cr, r, g, b, 0.40)
+        cairo.rectangle(cr, self.x0, self.y0, avail, self:getHeight())
+        cairo.fill(cr)
+    end
+    if T and T.separator then
+        local r, g, b = G.hex_to_rgba(T.separator)
+        cairo.set_rgba(cr, r, g, b, 0.6)
+        cairo.set_line_width(cr, 1)
+        cairo.move_to(cr, self.x0, self.y0 + self:getHeight() - 0.5)
+        cairo.line_to(cr, self.x0 + avail,
+                      self.y0 + self:getHeight() - 0.5)
+        cairo.stroke(cr)
+    end
+
     local x = self.x0 + COL_PAD
     for i, c in ipairs(cols) do
         local active = (c.key == self.table._sort_key)
@@ -231,10 +249,11 @@ function Table.new(opts)
 
     self.slider = ScrollBar.new {
         orientation  = "vertical",
-        width = 14, thickness = 3, handle_r = 4,
+        width = 16, thickness = 5, handle_r = 6,
         step = self.row_height * 3,
         color_handle = self.theme and self.theme.accent,
         color_track  = self.theme and self.theme.separator,
+        auto_hide = false,
     }
     ScrollLink.link(self.list, self.slider)
 
@@ -266,7 +285,7 @@ function Table:_draw_row(cr, item, idx, y, rh, width, hover)
         cairo.rectangle(cr, 0, y, width, rh); cairo.fill(cr)
     elseif idx % 2 == 0 then
         local r, g, b = G.hex_to_rgba(T and T.separator or "#504945")
-        cairo.set_rgba(cr, r, g, b, 0.12)
+        cairo.set_rgba(cr, r, g, b, 0.20)
         cairo.rectangle(cr, 0, y, width, rh); cairo.fill(cr)
     end
 
@@ -434,6 +453,26 @@ function Table:draw(cr)
     self.header:draw(cr)
     self.list:draw(cr)
     self.slider:draw(cr)
+
+    -- Empty state: si el consumidor pasó opts.empty_text y no
+    -- hay items, dibujar el mensaje centrado en el área del
+    -- listado.
+    local et = self.opts.empty_text
+    if et and et ~= "" and #self.list.items == 0 then
+        local T = self.theme
+        local m = (T and T.muted) or "#928374"
+        local r, g, b = G.hex_to_rgba(m)
+        local font = "DejaVu Sans 11"
+        local tw = pango.measure(et, font)
+        local _, th = pango.measure(et, font)
+        local lx0 = self.list.x0
+        local ly0 = self.list.y0
+        local lw  = self.list:getWidth()
+        local lh  = self.list:getHeight()
+        pango.draw_text(cr, lx0 + (lw - tw) / 2,
+            ly0 + (lh - th) / 2, et, font,
+            { r = r, g = g, b = b })
+    end
 end
 
 M.new = function(opts) return Table.new(opts) end

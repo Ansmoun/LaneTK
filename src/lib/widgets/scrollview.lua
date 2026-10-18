@@ -241,12 +241,24 @@ function ScrollView:_install_wheel_forwarders()
     local scroll = self
     local function walk(w)
         if not w then return end
-        w.window = nil
+        -- Referencia al ScrollView padre. Area:should_draw() y
+        -- Area:damage() la usan para traducir sus coords
+        -- virtuales (antes del translate(-offset) en draw) a
+        -- coords reales del viewport antes de comparar con
+        -- damage_list. Sin esto: o no hay culling (hover anim se
+        -- satura y se ve cortada) o hay ghosting.
+        w._scroll_parent = scroll
+        if not w.window and scroll.window then
+            w.window = scroll.window
+        end
         if w.on_wheel == Area_ref.on_wheel then
             w.on_wheel = function(_, dir) scroll:on_wheel(dir) end
         end
         for _, c in ipairs(w.children or {}) do
             walk(c)
+        end
+        if w.content and w.content ~= w then
+            walk(w.content)
         end
     end
     walk(self.content)
@@ -254,6 +266,18 @@ end
 
 function ScrollView:set_window(win)
     self.window = win
+    -- Propagar window al content. Sin esto, los Text/Group/Card
+    -- internos quedan con window=nil y damage() es no-op: los
+    -- updates dinámicos (set_text en un timer) nunca redibujan.
+    -- Bug visible en lane-procs/proc_detail: los valores de CPU,
+    -- I/O y memoria se quedaban congelados.
+    if self.content then
+        if self.content.set_window then
+            self.content:set_window(win)
+        else
+            self.content.window = win
+        end
+    end
     self:_install_wheel_forwarders()
 end
 
