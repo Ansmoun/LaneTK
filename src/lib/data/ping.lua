@@ -1,7 +1,7 @@
 local U = require("lib.helpers.util")
 
 local M = {}
-local HOSTS_FILE    = os.getenv("HOME") .. "/.config/awesome/ping-hosts.conf"
+local HOSTS_FILE    = os.getenv("HOME") .. "/.config/lane/ping-hosts.conf"
 local DEFAULT_HOSTS = { "1.1.1.1", "8.8.8.8", "google.com" }
 
 function M.hosts()

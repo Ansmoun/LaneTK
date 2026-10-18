@@ -11,7 +11,7 @@ M.THEMES   = HOME .. "/.config/lane/themes"
 M.PALETTES = HOME .. "/.config/lane/palettes"
 
 -- Paletas del proyecto lanetk. Si no existe esa carpeta, cae al
--- directorio de awesome.
+-- directorio de lane.
 -- Resuelve el directorio de paletas en runtime. Orden:
 --   1. <cwd>/palettes/ (lo que quiere un consumidor como LANE)
 --   2. $LANE_PALETTES_DIR
@@ -115,7 +115,7 @@ function M.has_greeter()
 end
 
 function M.has_wallpaper_conf()
-    local f = io.open(HOME .. "/.config/awesome/wallpaper.conf", "r")
+    local f = io.open(HOME .. "/.config/lane/wallpaper.conf", "r")
     if f then f:close(); return true end
     return false
 end

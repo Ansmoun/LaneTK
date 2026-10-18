@@ -7,7 +7,7 @@ local srv = Server.new()
 
 local HOME = os.getenv("HOME")
 local ICON_DIRS = {
-    HOME .. "/.config/awesome/icons",
+    HOME .. "/.config/lane/icons",
     HOME .. "/proyectos/lanetk/icons",
 }
 

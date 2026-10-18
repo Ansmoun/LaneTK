@@ -1,12 +1,12 @@
--- data/notes: gestión de notas en ~/.config/awesome/notes/*.md
+-- data/notes: gestión de notas en ~/.config/lane/notes/*.md
 -- Formato: primera línea "[ ] Título" o "[x] Título", resto cuerpo.
 
 local U = require("lib.helpers.util")
 
 local M = {}
 
-M.DIR    = os.getenv("HOME") .. "/.config/awesome/notes"
-M.LEGACY = os.getenv("HOME") .. "/.config/awesome/notes.txt"
+M.DIR    = os.getenv("HOME") .. "/.config/lane/notes"
+M.LEGACY = os.getenv("HOME") .. "/.config/lane/notes.txt"
 
 local function ensure_dir()
     os.execute("mkdir -p " .. M.DIR .. " 2>/dev/null")

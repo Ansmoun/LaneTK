@@ -3,7 +3,7 @@
 local U = require("lib.helpers.util")
 
 local M = {}
-local TRAFFIC_DIR = os.getenv("HOME") .. "/.local/share/awesome/traffic"
+local TRAFFIC_DIR = os.getenv("HOME") .. "/.local/share/lane/traffic"
 
 local function parse_tsv_line(line)
     local ts, iface, ssid, rx, tx = line:match("^([^|]+)|([^|]+)|([^|]+)|(%d+)|(%d+)$")
