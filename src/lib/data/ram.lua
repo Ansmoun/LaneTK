@@ -17,7 +17,18 @@ function M.sample()
     local shmem   = v("Shmem")
     local avail   = v("MemAvailable")
     if avail == 0 then avail = free + buffers + cached end
-    local used = total - avail
+
+    -- "used" con la convención de htop/top: solo lo que no es
+    -- cache/buffer reclaimable. Coincide con `htop` en el mismo
+    -- snapshot. Algunos consumidores preferían `total - avail`
+    -- (lo que reporta `free`), pero ese número es 200-400 MB
+    -- mayor porque cuenta cache reclaimable como "usado". Para
+    -- dashboards de "cuánta RAM hay libre realmente" es más
+    -- útil la de htop.
+    --
+    -- El campo `avail` sigue disponible para quien lo necesite.
+    local used = total - free - buffers - cached - srecl + shmem
+    if used < 0 then used = 0 end
     local pct  = total > 0 and used / total or 0
 
     local sw = U.read_file("/proc/swaps") or ""
