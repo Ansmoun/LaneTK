@@ -47,6 +47,19 @@ function M.sample()
     st.serial          = read_str(base .. "/serial_number") or "?"
     st.cycle_count     = read_num(base .. "/cycle_count")
 
+    -- Temperatura (kernel depende). En laptops modernas aparece
+    -- como "temp" (décimas de °C) o "temp_now" (centésimas).
+    local t_raw = read_num(base .. "/temp")
+              or read_num(base .. "/temp_now")
+    if t_raw and t_raw > 0 then
+        -- Convención: temp en décimas (330 = 33.0 C). Si el valor
+        -- es enorme (>1000), es temp_now en centésimas.
+        if t_raw > 1000 then st.temp_c = t_raw / 100
+        else st.temp_c = t_raw / 10 end
+    else
+        st.temp_c = nil
+    end
+
     st.charge_now        = read_num(base .. "/charge_now") or 0
     st.charge_full       = read_num(base .. "/charge_full") or 0
     st.charge_full_design= read_num(base .. "/charge_full_design") or 0
