@@ -55,6 +55,7 @@ function M.new(srv, parent_win, theme)
     self._pending_action = nil
     self._hover_out_timer = nil
     self._saved_interceptor = nil
+    self._interceptor_timer = nil
     return self
 end
 
@@ -75,6 +76,19 @@ function ContextMenu:show(x, y, items, opts)
     self._anchor_rect = opts.anchor_rect
     self._pending_close  = false
     self._pending_action = nil
+    -- hover_out_ms: timeout para cerrar el menú cuando el cursor
+    -- sale y no vuelve. Default 150ms (comportamiento previo). 0
+    -- desactiva: el menú solo se cierra con click fuera, Esc o
+    -- selección. lane-procs lo desactiva porque el drift natural
+    -- del puntero lo cerraba sin que el usuario lo pidiera.
+    self._hover_out_ms = opts.hover_out_ms or HOVER_OUT_MS
+    -- Callback para click fuera del menú. Firma:
+    --   on_click_outside(gx, gy, button)
+    -- donde gx/gy son coordenadas absolutas de pantalla. Sirve
+    -- para que el consumidor (típicamente W.Table) resuelva la
+    -- fila bajo el click derecho y reabra el menú apuntando a la
+    -- nueva fila, en vez de obligar al usuario a un tercer click.
+    self._on_click_outside = opts.on_click_outside
 
     local T = self.theme
 
@@ -135,30 +149,42 @@ function ContextMenu:show(x, y, items, opts)
         if self.srv then
             self.srv:block_input(100)
         end
-        -- Interceptor en la ventana padre. Si un click llega a la
-        -- ventana padre mientras el menú está abierto, significa
-        -- que el grab_pointer no lo capturó (falla o timing). El
-        -- interceptor cierra el menú y consume el click.
-        if self.parent_win then
-            self._saved_interceptor = self.parent_win._click_interceptor
+        -- Interceptor en la ventana padre con DELAY 80ms. Sin
+        -- delay, el release del click derecho que disparó show()
+        -- llega al parent y el interceptor cierra el menú antes
+        -- de que el usuario lo vea.
+        if self.parent_win and self.srv then
             local my_self = self
-            self.parent_win._click_interceptor =
-                function(x, y, button, state)
-                    if my_self.win then
-                        my_self:close()
+            self._interceptor_timer = self.srv:add_timeout(80, function()
+                my_self._interceptor_timer = nil
+                if not my_self.win then return end
+                if not my_self.parent_win then return end
+                my_self._saved_interceptor =
+                    my_self.parent_win._click_interceptor
+                my_self.parent_win._click_interceptor =
+                    function(x, y, button, state)
+                        if my_self.win then
+                            my_self:close("interceptor")
+                        end
+                        local saved = my_self._saved_interceptor
+                        if saved then
+                            return saved(x, y, button, state)
+                        end
+                        return true
                     end
-                    local saved = my_self._saved_interceptor
-                    if saved then
-                        return saved(x, y, button, state)
-                    end
-                    return true
-                end
+            end)
         end
     end
 end
 
-function ContextMenu:close()
+function ContextMenu:close(reason)
     if not self.win then return end
+    require("lib.log").info("cm-close", "close() reason=%s",
+        tostring(reason or "?"))
+    if self._interceptor_timer then
+        self._interceptor_timer:cancel()
+        self._interceptor_timer = nil
+    end
     if self._hover_out_timer then
         self._hover_out_timer:cancel()
         self._hover_out_timer = nil
@@ -339,6 +365,14 @@ function ContextMenu:_on_press(mx, my, button)
 
     if not inside(mx, my, w, h) then
         self._pending_close = true
+        -- Si hay callback, notificar con coords globales antes
+        -- de cerrar. El consumidor puede reabrir el menú en otra
+        -- posición (p.ej. otra fila de tabla).
+        if self._on_click_outside then
+            local gw = gx
+            local gh = gy
+            pcall(self._on_click_outside, gw, gh, button)
+        end
         return
     end
 
@@ -364,7 +398,7 @@ function ContextMenu:_on_release(mx, my, button)
 
     if self._pending_close then
         self._pending_close = false
-        self:close()
+        self:close("pending_close")
         return
     end
 
@@ -402,13 +436,11 @@ function ContextMenu:_schedule_hover_out()
     if self._is_submenu then return end
     if self._hover_out_timer then return end
     if not self.srv then return end
-    -- add_timeout: one-shot. Un solo disparo cierra el menu si el
-    -- mouse no volvio a entrar. Con add_timer (periodico) el
-    -- handle quedaba vivo tras el primer disparo.
-    self._hover_out_timer = self.srv:add_timeout(HOVER_OUT_MS, function()
+    if not self._hover_out_ms or self._hover_out_ms <= 0 then return end
+    self._hover_out_timer = self.srv:add_timeout(self._hover_out_ms, function()
         self._hover_out_timer = nil
         if self.win then
-            self:close()
+            self:close("hover_out_timer")
         end
     end)
 end

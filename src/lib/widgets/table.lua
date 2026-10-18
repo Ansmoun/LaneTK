@@ -209,6 +209,11 @@ function Table.new(opts)
         end,
         on_right_click = function(item)
             self._selected = item
+            -- Sin damage acá, el resaltado de "seleccionado" no
+            -- aparecía hasta el próximo refresh del consumidor
+            -- (2s en lane-procs). El on_select sí daña; esto
+            -- iguala el comportamiento visual.
+            self:damage()
             if opts.on_right_click then opts.on_right_click(item) end
         end,
     }
@@ -336,6 +341,24 @@ function Table:_draw_row(cr, item, idx, y, rh, width, hover)
         cairo.restore(cr)
         x = x + widths[i] + COL_GAP
     end
+end
+
+-- item_at(gx, gy): devuelve el item de la fila cuyo rect contiene
+-- las coordenadas globales (gx, gy), o nil. Lo usan consumidores
+-- para hit-testear sin reimplementar la aritmética de filas (offset,
+-- row_height, header) cuando reciben clicks capturados por otro
+-- widget (ej. context menu con grab_pointer).
+function Table:item_at(gx, gy)
+    local list = self.list
+    if not list then return nil end
+    if gx < list.x0 or gx >= list.x1 or gy < list.y0 or gy >= list.y1 then
+        return nil
+    end
+    local local_x = gx - list.x0
+    local local_y = gy - list.y0
+    local idx = math.floor((local_y + list.offset) / list.row_height) + 1
+    if idx < 1 or idx > #list.items then return nil end
+    return list.items[idx], idx
 end
 
 function Table:set_items(items)
