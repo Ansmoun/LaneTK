@@ -7,28 +7,26 @@ puede personalizar sin programar. Raíz común de casi todo: **no existe una cap
 declarativa de configuración/tema**; cada widget y cada estilo está cableado a
 mano en código Lua.
 
-## Fase 1 — Configuración unificada (el pegamento que falta)
+## Fase 1 — Contrato de configuración + rediseño de lane-bar
 
-### Auditoría de la app actual (Lane `src/tabs/config.lua`, 699 líneas)
+ORDEN CORREGIDO tras revisión del owner: la UI de configuración va AL FINAL.
+El schema de config debe modelar la barra NUEVA, no la vieja; hacer la UI
+primero sería escribir un schema para una barra que va a dejar de existir.
 
-Estado real por sección, tras leer el código completo:
-
-| Sección | Estado real |
-|---|---|
-| Paleta | **Funciona** (única útil): dropdown con preview, aplica en caliente via `lib.theme.reload_in_place` |
-| Barra | Radio de 9 estilos, pero solo cambia SEPARADORES: aplica con `os.execute("echo 'style X' > /tmp/lane-bar.cmd")` (IPC por archivo en /tmp) y reescribiendo `layout.lua` con regex (`gsub`) — frágil |
-| Wallpaper | TextInput de ruta + botón "Examinar" que abre `xdg-open` del directorio (no hay file picker); aplica con `pkill` + `setsid nohup`; ruta default HARDCODEADA a un jpg concreto |
-| Animaciones | Funciona (6 controles) pero **sin ScrollView** → se superpone (la queja del owner). CERO uso de ScrollView en toda la app |
-| Launcher | Placeholder: dice "pendiente" |
-| Atajos | Placeholder: botón que abre `sxhkdrc` en editor externo. No hay editor de atajos |
-| Sistema | Botones con `os.execute`: pkill del launcher, `bspc quit` (¡acoplamiento duro a bspwm!), loginctl reboot, y un botón "Abrir /tmp" |
-
-Problemas estructurales confirmados:
-- 5 `os.execute` como mecanismo de configuración (IPC por archivos en /tmp).
-- Rutas hardcodeadas: `/opt/lane`, `~/proyectos/lane`, `/tmp/lane-bar.cmd`, jpg de wallpaper.
-- Sin ScrollView, sin spinner (números en TextInput), toggles que son botones "Activado/Desactivado".
-- Ventana fija 700x620, sin búsqueda, sin feedback de qué guarda y qué no.
-- La única config compartida real que usa `lib.data.config` es paleta, wallpaper_mode y las banderas de animación.
+1. **`lib.config` (solo el mecanismo)**: carga, defaults, guardado,
+   hot-reload por inotify. Pequeño y agnóstico: no sabe nada de la barra.
+2. **Rediseño de lane-bar (el trabajo grande)**: barra modular declarativa —
+   módulos (taskbar, workspaces, tray, reloj, volumen, etc.) que LEEN config,
+   sin valores cableados. Definir aquí el schema real: `bar` (posición,
+   grosor, gap, módulos y su orden, skins), `keys`, `apps`.
+   Los skins reales de barra (no solo separadores como hoy) nacen aquí.
+3. Apps satélite migran a la misma config (dejan de tener valores sueltos).
+4. **lane-control (UI de configuración) AL FINAL**: solo renderiza/edita el
+   schema ya estable. Con ScrollView, controles reales (spinner, toggle,
+   color picker) y sin un solo `os.execute` (la app actual son shell hacks:
+   echo a /tmp/lane-bar.cmd, pkill, regex sobre layout.lua — nada que
+   rescatar salvo la sección Paleta, que demuestra que el hot-reload
+   de temas ya funciona).
 
 1. Un solo formato de config en `~/.config/lane/` (`config.lua` o similar):
    secciones `theme`, `bar`, `keys`, `apps`, `session`.
@@ -84,7 +82,7 @@ Problemas estructurales confirmados:
 
 ## Prioridad sugerida
 
-1 → 2 → 3 (la config unificada es prerrequisito del resto; el tema da el
-mayor cambio visual; los popups/notificaciones dan el mayor cambio de
-sensación). La fase 4 puede avanzar en paralelo porque es más análisis que
-código nuevo.
+Fase 1 (mecanismo → barra modular → UI al final) → 2 (tema) → 3 (popups) →
+5 (DSL) → 4 (sesión, en paralelo porque es más análisis que código).
+La barra modular de la fase 1 es prerrequisito del DSL de la fase 5 y del
+tema de la fase 2: el schema que salga de ahí alimenta todo lo demás.
