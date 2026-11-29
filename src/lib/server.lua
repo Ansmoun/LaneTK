@@ -276,21 +276,17 @@ function Server:_process_events()
         if wid then
             local win = self.windows[wid]
             if win then
-                -- Un error en el handler de un evento (tecla, mouse,
-                -- property change, el parser de vterm, etc.) NO debe
-                -- tumbar el proceso entero. Se loguea y se sigue.
+                -- Protegido: un error en un callback de ventana
+                -- (tecla, mouse, resize, draw) no debe matar el
+                -- proceso entero. Se registra y el loop sigue.
                 local ok, err = pcall(win._dispatch, win, etype, ev)
                 if not ok then
                     log.error("server",
-                        "dispatch fallo wid=0x%x ev=%s: %s",
-                        wid, log.event_name(etype), tostring(err))
+                        "dispatch fallo (wid=0x%x, etype=%d): %s",
+                        wid, etype, tostring(err))
                 end
             elseif wid == root_id and self.on_root_event then
-                local ok, err = pcall(self.on_root_event, etype, ev)
-                if not ok then
-                    log.error("server",
-                        "on_root_event fallo: %s", tostring(err))
-                end
+                self.on_root_event(etype, ev)
             end
         end
         ffi.C.free(ev)
@@ -308,6 +304,25 @@ function Server:add_fd(fd, cb)
     return fd
 end
 
+-- Da de baja un fd externo (tipico: el PTY de una tab cerrada).
+-- Marca en vez de remover: remove_fd puede llamarse desde dentro
+-- de un callback fd mientras _process_extra_fds lo esta iterando.
+-- Los muertos se compactan al inicio de cada vuelta del loop.
+-- Sin esto, el fd cerrado queda en el poll para siempre: poll
+-- devuelve POLLNVAL al instante, el callback se dispara en cada
+-- vuelta y el loop gira al 100% de CPU.
+function Server:remove_fd(fd)
+    if not self.extra_fds then return end
+    for _, e in ipairs(self.extra_fds) do
+        if e.fd == fd then
+            e.fd = nil
+            e.cb = nil
+            e.ready = false
+            e.dead = true
+        end
+    end
+end
+
 -- Llama a los callbacks de los fds externos que esten marcados
 -- como listos por el ultimo poll.
 function Server:_process_extra_fds()
@@ -323,125 +338,102 @@ function Server:_process_extra_fds()
     end
 end
 
--- Una sola iteración del loop. Devuelve:
---   "ok"      -- iteración normal
---   "stop"    -- el server pidió terminar (running=false o exit_on_empty)
---   "xcb_broken" -- fd de XCB roto, error fatal
-local function _iterate(self)
-    local n = self:count()
-    if self.exit_on_empty and n == 0 then
-        if next(self.timers) ~= nil then
-            local c = 0
-            for _ in pairs(self.timers) do c = c + 1 end
-            log.info("server", "sin ventanas, cancelando %d timers", c)
-            self:cancel_all_timers()
-        end
-        return "stop"
-    end
-
-    -- Primero vaciar el buffer interno de XCB. Es CRITICO: el
-    -- xcb.sync de map_window (y otras operaciones sincronas)
-    -- puede haber leido eventos del socket y guardado en el
-    -- buffer interno. Si solo consultamos poll(fd), esos
-    -- eventos quedan invisibles hasta que llegue algo nuevo.
-    local processed = self:_process_events()
-
-    -- Poll SIEMPRE, incluso si ya procesamos eventos XCB.
-    -- Bug previo: poll solo se llamaba cuando processed era
-    -- false. Con muchas apps XCB casi siempre tiene eventos
-    -- pendientes (MotionNotify, ConfigureNotify, Expose), asi
-    -- que poll nunca se ejecutaba, los extra_fds (PTY, fds
-    -- externos) nunca se marcaban ready, y sus callbacks
-    -- quedaban mudos. Descubierto con laneter: el PTY no se
-    -- leia nunca, el prompt del shell no aparecia.
-    --
-    -- Fix: si ya procesamos eventos XCB, timeout=0 (volver
-    -- rapido al loop). Si no, usar el timeout de los timers.
-    local timeout
-    if processed then
-        timeout = 0
-    else
-        timeout = self:_next_timer_delay()
-    end
-
-    local fd_list = { self.fd }
-    for _, e in ipairs(self.extra_fds or {}) do
-        fd_list[#fd_list + 1] = e.fd
-    end
-    local readable, xcb_broken, ready = poll.wait_multi(fd_list, timeout)
-    -- Solo cerramos si el fd de XCB (fd_list[1]) esta roto.
-    -- Un extra_fd roto (PTY, signalfd) NO debe tumbar la app:
-    -- su callback lo detecta (read devuelve nil) y maneja el
-    -- cierre de forma local (cerrar tab, ventana, etc.).
-    if xcb_broken then
-        log.error("server",
-            "fd de XCB roto (POLLHUP/POLLERR), cerrando")
-        return "xcb_broken"
-    end
-    if readable then
-        self:_process_events()
-    end
-    -- Marcar los fds externos que esten listos. El callback
-    -- de cada uno los procesa.
-    if ready then
-        for i = 2, #fd_list do
-            if ready[i] then
-                self.extra_fds[i - 1].ready = true
-            end
-        end
-    end
-
-    self:_run_timers()
-    self:_check_trigger()
-    self:_process_extra_fds()
-
-    for _, win in pairs(self.windows) do
-        local ok, err = pcall(win.draw, win)
-        if not ok then
-            log.error("server", "draw fallo win=0x%x: %s",
-                tonumber(win.id), tostring(err))
-        end
-    end
-
-    return "ok"
-end
-
--- Umbral de errores consecutivos. Si supera esto sin ninguna
--- iteración exitosa en el medio, consideramos el loop roto y
--- salimos limpio. 100 errores consecutivos es MUCHO mas que un
--- bug puntual (que ocurre 1-2 veces) y MUCHO menos que un bucle
--- infinito de log spam.
-local MAX_CONSECUTIVE_ERRORS = 100
-
 function Server:_loop()
     log.info("server", "entrando en loop")
-    local err_count = 0
     while self.running do
-        -- Blindaje por iteración: un error en CUALQUIER parte del
-        -- loop (dispatch, timers, draw, callbacks) NO debe matar
-        -- el proceso. Se loguea y se sigue con la próxima
-        -- iteración. Si el error se repite indefinidamente (bug
-        -- grave, loop roto), se corta tras N errores consecutivos.
-        local ok, result = pcall(_iterate, self)
-
-        if not ok then
-            err_count = err_count + 1
-            log.error("server",
-                "iteración fallo (%d/%d): %s",
-                err_count, MAX_CONSECUTIVE_ERRORS, tostring(result))
-            if err_count >= MAX_CONSECUTIVE_ERRORS then
-                log.error("server",
-                    "demasiados errores consecutivos, saliendo")
-                self.running = false
-                break
+        local n = self:count()
+        if self.exit_on_empty and n == 0 then
+            -- Sin ventanas: cancelar timers pendientes y salir.
+            -- Una app con UI no tiene sentido sin UI.
+            if next(self.timers) ~= nil then
+                log.info("server", "sin ventanas, cancelando %d timers",
+                    (function() local c=0 for _ in pairs(self.timers) do c=c+1 end return c end)())
+                self:cancel_all_timers()
             end
+            break
+        end
+
+        -- Primero vaciar el buffer interno de XCB. Es CRITICO: el
+        -- xcb.sync de map_window (y otras operaciones sincronas)
+        -- puede haber leido eventos del socket y guardado en el
+        -- buffer interno. Si solo consultamos poll(fd), esos
+        -- eventos quedan invisibles hasta que llegue algo nuevo.
+        local processed = self:_process_events()
+
+        -- Poll SIEMPRE, incluso si ya procesamos eventos XCB.
+        -- Bug previo: poll solo se llamaba cuando processed era
+        -- false. Con muchas apps XCB casi siempre tiene eventos
+        -- pendientes (MotionNotify, ConfigureNotify, Expose), asi
+        -- que poll nunca se ejecutaba, los extra_fds (PTY, fds
+        -- externos) nunca se marcaban ready, y sus callbacks
+        -- quedaban mudos. Descubierto con laneter: el PTY no se
+        -- leia nunca, el prompt del shell no aparecia.
+        --
+        -- Fix: si ya procesamos eventos XCB, timeout=0 (volver
+        -- rapido al loop). Si no, usar el timeout de los timers.
+        local timeout
+        if processed then
+            timeout = 0
         else
-            err_count = 0
-            if result == "stop" then
-                break
-            elseif result == "xcb_broken" then
-                self.running = false
-                break
+            timeout = self:_next_timer_delay()
+        end
+
+        -- Compactar los extra_fds muertos (remove_fd marca, no
+        -- borra) ANTES de armar fd_list: el mapeo indice fd_list ->
+        -- extra_fds debe quedar consistente para ready[].
+        if self.extra_fds then
+            local n = 0
+            for _, e in ipairs(self.extra_fds) do
+                if not e.dead then
+                    n = n + 1
+                    self.extra_fds[n] = e
+                end
+            end
+            for i = #self.extra_fds, n + 1, -1 do
+                self.extra_fds[i] = nil
+            end
+        end
+
+        local fd_list = { self.fd }
+        for _, e in ipairs(self.extra_fds or {}) do
+            fd_list[#fd_list + 1] = e.fd
+        end
+        local readable, xcb_broken, ready = poll.wait_multi(fd_list, timeout)
+        -- Solo cerramos si el fd de XCB (fd_list[1]) esta roto.
+        -- Un extra_fd roto (PTY, signalfd) NO debe tumbar la app:
+        -- su callback lo detecta (read devuelve nil) y maneja el
+        -- cierre de forma local (cerrar tab, ventana, etc.).
+        if xcb_broken then
+            log.error("server", "fd de XCB roto (POLLHUP/POLLERR), cerrando")
+            self.running = false
+            break
+        end
+        if readable then
+            self:_process_events()
+        end
+        -- Marcar los fds externos que esten listos. El callback
+        -- de cada uno los procesa.
+        if ready then
+            for i = 2, #fd_list do
+                if ready[i] then
+                    self.extra_fds[i - 1].ready = true
+                end
+            end
+        end
+
+        self:_run_timers()
+        self:_check_trigger()
+
+        -- Procesar fds externos (signalfd, sockets, etc).
+        self:_process_extra_fds()
+
+        for _, win in pairs(self.windows) do
+            -- Protegido igual que dispatch: un error de dibujo no
+            -- tumba la app. El proximo ciclo reintenta el frame.
+            local ok, err = pcall(win.draw, win)
+            if not ok then
+                log.error("server", "draw fallo (wid=%s): %s",
+                    tostring(win.id), tostring(err))
             end
         end
     end
