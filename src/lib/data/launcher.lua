@@ -36,6 +36,18 @@ local function parse_desktop(path)
     if not fields["Name"] then return nil end
     if not fields["Exec"] then return nil end
 
+    -- Categories= viene como "Utility;TextEditor;" → split a tabla.
+    -- Keywords= igual.
+    local function split_semi(s)
+        local out = {}
+        if not s or s == "" then return out end
+        for w in s:gmatch("([^;]+)") do
+            w = w:match("^%s*(.-)%s*$")
+            if w ~= "" then out[#out + 1] = w end
+        end
+        return out
+    end
+
     local exec = fields["Exec"]
         :gsub("%%[uUfFdDnNickvm]", "")
         :gsub("%s+$", "")
@@ -46,6 +58,8 @@ local function parse_desktop(path)
         icon    = fields["Icon"] or "",
         comment = fields["Comment"] or "",
         path    = path,
+        categories = split_semi(fields["Categories"]),
+        keywords   = split_semi(fields["Keywords"]),
         kind    = "app",
     }
 end
@@ -77,9 +91,36 @@ function M.scan()
 end
 
 local function ensure_cache()
+
+
     if not cache then M.scan() end
     return cache
 end
+-- Devuelve la lista completa de entries escaneadas. Ordenada por
+-- nombre (como hace scan). Útil para agrupar por categoría.
+-- Agrupa entries por letra inicial. Las apps cuyo nombre no empieza
+-- con letra van a "#".
+--   { order = { "A", "B", "C", ... }, ["A"] = { entries }, ... }
+function M.group_by_letter(entries)
+    local g = { order = {} }
+    for _, e in ipairs(entries or {}) do
+        local first = (e.name or "?"):sub(1, 1):upper()
+        if not first:match("[A-Z]") then first = "#" end
+        if not g[first] then
+            g[first] = {}
+            g.order[#g.order + 1] = first
+        end
+        g[first][#g[first] + 1] = e
+    end
+    table.sort(g.order)
+    return g
+end
+
+function M.all_entries()
+    local c = ensure_cache()
+    return c.entries
+end
+
 
 local function load_history()
     local f = io.open(HISTORY_FILE, "r")

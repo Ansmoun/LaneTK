@@ -80,6 +80,18 @@ function TextInput.new(opts)
     return self
 end
 
+function TextInput:askMinMax(minw, minh, maxw, maxh)
+    -- Alto: el mínimo para mostrar una línea de texto + padding.
+    -- Sin este override, el widget hereda Area:askMinMax con
+    -- min_h default (26) que puede ser menos que la fuente real.
+    local _, th = pango.measure("X", self.font)
+    local need_h = th + self.padding_y * 2 + 2
+    local h = self.min_h
+    if h < need_h then h = need_h end
+    return minw + self.min_w, minh + h,
+           maxw + self.max_w, maxh + 10000
+end
+
 function TextInput:set_text(t)
     self.text = t or ""
     self.cursor_pos = #self.text
@@ -359,6 +371,9 @@ function TextInput:draw(cr)
         cairo.stroke(cr)
     end
 
+    -- Texto con clip al rect del input. Sin clip, un texto más
+    -- ancho que el widget (o un placeholder largo) desbordaba y
+    -- se superponía con widgets vecinos.
     local disp0 = self:_display_text()
 
     -- Selección: rectángulo detrás del texto.
@@ -390,6 +405,9 @@ function TextInput:draw(cr)
         c = self.color_placeholder
     end
     local ty = y + (h - select(2, pango.measure(disp, self.font))) / 2
+    cairo.save(cr)
+    cairo.rectangle(cr, x, y, w, h)
+    cairo.clip(cr)
     pango.draw_text(cr, x + self.padding_x, ty, disp, self.font,
         { r = c[1], g = c[2], b = c[3] })
 
@@ -418,6 +436,7 @@ function TextInput:draw(cr)
             cursor_y, 1.5, cursor_h)
         cairo.fill(cr)
     end
+    cairo.restore(cr)  -- end clip
 
     -- Right widget (por ejemplo un toggle de ojo).
     if self.right_widget and self.right_widget.draw then

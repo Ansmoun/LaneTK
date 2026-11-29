@@ -298,11 +298,29 @@ function Window.new(a, b)
             self.atoms._NET_WM_STRUT_PARTIAL, 6, 32, 12, partial)
     end
 
+    -- Si el caller va a animar el reveal con XShape (launcher,
+    -- logout, screenshot), aplicar la mascara VACIA antes del map.
+    -- Sin esto, el servidor mapea la ventana con su tamano
+    -- completo, se ve el contenido entero por 1-2 frames, y recien
+    -- cuando xanim.attach llama reset() (despues del map + sync +
+    -- draw) se vuelve invisible para empezar el reveal. El
+    -- resultado visible es un flash del contenido antes de la
+    -- animacion.
+    if opts.initial_mask_hidden then
+        local empty = {}
+        xcb.shape_rectangles(self.conn, wid, empty,
+            { kind = xcb.SHAPE_KIND.Bounding })
+        xcb.shape_rectangles(self.conn, wid, empty,
+            { kind = xcb.SHAPE_KIND.Input })
+        -- Sin sync acá: la shape se encola ANTES del map en el
+        -- mismo stream de bytes. El sync de abajo (después del
+        -- map) garantiza que ambos llegaron.
+    end
+
     xcb.map_window(self.conn, wid)
 
     -- Sincronizar con el servidor: garantiza que la ventana esta
-    -- mapeada ANTES de dibujar. Sin esto, el primer draw() escribe
-    -- a una ventana aun no mapeada y X descarta los pixeles.
+    -- mapeada (y su shape vacía aplicada) ANTES de dibujar.
     xcb.sync(self.conn)
 
     -- X11 surface (destino final) + contexto para el blit.

@@ -17,33 +17,15 @@ local log   = require("lib.log")
 local TabsBar = setmetatable({}, { __index = Area })
 TabsBar.__index = TabsBar
 
--- Base de iconos: PNG convertidos con convert-icons.sh (prefijo tab-)
-local ICON_BASE = (os.getenv("HOME") or "") .. "/proyectos/lanetk/icons-png/32"
+-- Los iconos viven en lib.icons (resolución SVG/PNG unificada,
+-- indexado por sufijo). Acepta nombres con prefijo "tab-" por
+-- compatibilidad con consumidores de la era PNG.
+local Icons = require("lib.icons")
 
-local function icon_path(name)
+local function icon_name_normalized(name)
     if not name or name == "" then return nil end
-    -- Acepta "home" o "tab-home". Añade prefijo tab- si no está.
-    if name:sub(1, 4) == "tab-" then
-        return ICON_BASE .. "/" .. name .. ".png"
-    end
-    return ICON_BASE .. "/tab-" .. name .. ".png"
-end
-
--- Cache de surfaces por path
-local surface_cache = {}
-local function get_surface(path)
-    if not path then return nil end
-    local s = surface_cache[path]
-    if s ~= nil then return s or nil end
-    local f = io.open(path, "rb")
-    if not f then
-        surface_cache[path] = false
-        return nil
-    end
-    f:close()
-    local surface = cairo.load_png_cached(path)
-    surface_cache[path] = surface or false
-    return surface
+    if name:sub(1, 4) == "tab-" then return name:sub(5) end
+    return name
 end
 
 -- Utilidad local: color como tabla {r,g,b} a partir de cualquier
@@ -111,15 +93,15 @@ function TabsBar.new(opts)
 end
 
 function TabsBar:add(id, label, icon_name)
-    local path = icon_path(icon_name)
-    local has_icon = path ~= nil and get_surface(path) ~= nil
+    local normalized = icon_name_normalized(icon_name)
+    local has_icon = normalized ~= nil
+        and Icons.surface(normalized, self.icon_size) ~= nil
 
     local tw, th = pango.measure(label, self.font)
     local item = {
         id = id,
         label = label,
-        icon = icon_name,
-        icon_path = has_icon and path or nil,
+        icon = normalized,
         text_w = tw, text_h = th,
         w = 0, h = 0,
         x0 = 0, y0 = 0, x1 = 0, y1 = 0,
@@ -204,8 +186,8 @@ function TabsBar:_draw_item(cr, item, bg_rgb, fg_rgb)
     -- Icono
     local icon_w = 0
     local icon_h = 0
-    if item.icon_path then
-        local surface = get_surface(item.icon_path)
+    if item.icon then
+        local surface = Icons.surface(item.icon, self.icon_size)
         if surface then
             local isz = self.icon_size
             if self.compact then

@@ -33,6 +33,28 @@ function M.hex_to_rgba(hex, alpha)
     return r, g, b, alpha
 end
 
+
+-- Oscurece un color rgb {r, g, b} con valores 0-1 multiplicando cada
+-- canal por factor. factor = 1.0 -> sin cambio. factor = 0.45 -> 55%
+-- mas oscuro. Clampea a [0, 1] por si el factor es > 1 o negativo.
+--
+-- Uso tipico: derivar un color de fondo secundario a partir de bg
+-- sin hardcodear otro hex en la paleta.
+function M.darken(rgb, factor)
+    if not rgb then return { 0, 0, 0 } end
+    factor = factor or 0.45
+    local function clamp(v)
+        if v < 0 then return 0 end
+        if v > 1 then return 1 end
+        return v
+    end
+    return {
+        clamp((rgb[1] or 0) * factor),
+        clamp((rgb[2] or 0) * factor),
+        clamp((rgb[3] or 0) * factor),
+    }
+end
+
 -- Fila con un unico color.
 function M.set_color(cr, hex, alpha)
     local r, g, b, a = M.hex_to_rgba(hex, alpha)

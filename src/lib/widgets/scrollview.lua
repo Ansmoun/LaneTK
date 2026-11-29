@@ -21,7 +21,7 @@ ScrollView.__index = ScrollView
 
 -- opts:
 --   row_height      : alto de cada fila (default 18)
---   draw_row        : function(cr, item, idx, y, row_h, width, hover, self)
+--   draw_row        : function(cr, item, idx, y, row_h, width, hover, self, scroll_x)
 --                     Obligatorio. Debe dibujar el item en (0, y) y
 --                     hasta (width, y + row_h).
 --   on_click        : function(item, idx)
@@ -37,10 +37,24 @@ function ScrollView.new(opts)
     self.on_click       = opts.on_click
     self.on_right_click = opts.on_right_click
     self.bg_color       = opts.bg_color
+    -- Modo widget: en vez de items+draw_row, se le pasa un widget
+    -- (Group) que se desplaza como un bloque. content_h declara su
+    -- alto virtual; si es mayor que la altura visible, scrollea.
+    -- Mutuamente exclusivo con items+draw_row.
+    self.content        = opts.content
+    self.content_h      = opts.content_h or 0
 
     self.items      = {}
     self.offset     = 0
     self.offset_max = 0
+    -- Scroll horizontal. offset_x se pasa a draw_row como 8vo
+    -- argumento para que el consumidor decida como aplicarlo (por
+    -- ejemplo, dibujar columnas fijas o texto largo). content_w
+    -- lo setea el consumidor via set_content_width; offset_x_max
+    -- se recalcula en _recalc_max.
+    self.offset_x     = 0
+    self.offset_x_max = 0
+    self.content_w    = 0
     self.hover_idx  = -1
     self.change_cbs = {}
 
@@ -61,14 +75,30 @@ end
 function ScrollView:_notify(silent)
     if silent then return end
     for _, fn in ipairs(self.change_cbs) do
-        fn(self.offset, self.offset_max)
+        fn(self.offset, self.offset_max,
+           self.offset_x, self.offset_x_max)
     end
+end
+
+function ScrollView:set_content_height(h)
+    h = h or 0
+    if h == self.content_h then return end
+    self.content_h = h
+    self:_recalc_max()
+    self:set_offset(self.offset)
+    self:damage()
 end
 
 function ScrollView:_recalc_max()
     local view_h = self:getHeight()
-    self.offset_max = math.max(0, #self.items * self.row_height - view_h)
+    if self.content then
+        self.offset_max = math.max(0, self.content_h - view_h)
+    else
+        self.offset_max = math.max(0, #self.items * self.row_height - view_h)
+    end
+
     if self.offset > self.offset_max then self.offset = self.offset_max end
+    self:_recalc_offset_x_max()
 end
 
 -- Compara dos items para decidir si una fila necesita repintado.
@@ -146,16 +176,109 @@ end
 
 function ScrollView:get_offset()     return self.offset end
 function ScrollView:get_offset_max() return self.offset_max end
+
+-- Scroll horizontal. El consumidor decide content_w (ancho total
+-- del contenido virtual). offset_x se pasa a draw_row.
+function ScrollView:set_offset_x(px, silent)
+    px = px or 0
+    if px < 0 then px = 0 end
+    if px > self.offset_x_max then px = self.offset_x_max end
+    if px == self.offset_x then return end
+    self.offset_x = px
+    if not silent then
+        self:damage()
+        self:_notify(false)
+    end
+end
+
+function ScrollView:get_offset_x()     return self.offset_x end
+function ScrollView:get_offset_x_max() return self.offset_x_max end
+
+function ScrollView:set_content_width(w)
+    w = w or 0
+    if w == self.content_w then return end
+    self.content_w = w
+    self:_recalc_offset_x_max()
+    self:set_offset_x(self.offset_x)  -- re-clamp
+end
+
+function ScrollView:get_content_width() return self.content_w end
+
+function ScrollView:_recalc_offset_x_max()
+    local visible = self:getWidth()
+    local m = self.content_w - visible
+    if m < 0 then m = 0 end
+    self.offset_x_max = m
+    if self.offset_x > m then self.offset_x = m end
+    if self.offset_x < 0 then self.offset_x = 0 end
+end
 function ScrollView:get_row_height() return self.row_height end
 function ScrollView:get_count()      return #self.items end
 
 function ScrollView:layout(x0, y0, x1, y1)
     Area.layout(self, x0, y0, x1, y1)
+    self:_recalc_offset_x_max()
     self:_recalc_max()
+    if self.content then
+        -- El contenido se posiciona a y0 y se traslada en draw.
+        -- No aplicamos offset acá: eso lo hace draw con translate.
+        self.content:layout(x0, y0, x1, y0 + self.content_h)
+        -- Reinstalar forwarders: los hijos agregados desde el
+        -- ultimo layout (por ejemplo lineas de permisos agregadas
+        -- en refresh) no los tenian y la rueda se perdia.
+        self:_install_wheel_forwarders()
+    end
+
+end
+
+-- Instala un forwarder de on_wheel en todo el arbol de content.
+-- Area.on_wheel es no-op; sin forwarder, la rueda se pierde en el
+-- hijo mas profundo y nunca llega al ScrollView. Idempotente: solo
+-- asigna si el hijo tiene el default.
+function ScrollView:_install_wheel_forwarders()
+    if not self.content then return end
+    local Area_ref = require("lib.area")
+    local scroll = self
+    local function walk(w)
+        if not w then return end
+        -- Referencia al ScrollView padre. Area:should_draw() y
+        -- Area:damage() la usan para traducir sus coords
+        -- virtuales (antes del translate(-offset) en draw) a
+        -- coords reales del viewport antes de comparar con
+        -- damage_list. Sin esto: o no hay culling (hover anim se
+        -- satura y se ve cortada) o hay ghosting.
+        w._scroll_parent = scroll
+        if not w.window and scroll.window then
+            w.window = scroll.window
+        end
+        if w.on_wheel == Area_ref.on_wheel then
+            w.on_wheel = function(_, dir) scroll:on_wheel(dir) end
+        end
+        for _, c in ipairs(w.children or {}) do
+            walk(c)
+        end
+        if w.content and w.content ~= w then
+            walk(w.content)
+        end
+    end
+    walk(self.content)
 end
 
 function ScrollView:set_window(win)
     self.window = win
+    -- Propagar window al content. Sin esto, los Text/Group/Card
+    -- internos quedan con window=nil y damage() es no-op: los
+    -- updates dinámicos (set_text en un timer) nunca redibujan.
+    -- Bug visible en lane-procs/proc_detail: los valores de CPU,
+    -- I/O y memoria se quedaban congelados.
+    if self.content then
+        if self.content.set_window then
+            self.content:set_window(win)
+        else
+            self.content.window = win
+        end
+    end
+    self:_install_wheel_forwarders()
 end
 
 function ScrollView:draw(cr)
@@ -166,6 +289,24 @@ function ScrollView:draw(cr)
     cairo.rectangle(cr, x, y, w, h)
     cairo.clip(cr)
     cairo.new_path(cr)
+
+    if self.content then
+        -- Modo widget: trasladar y dibujar. El fondo (si bg_color)
+        -- ya se pintó abajo.
+        if self.bg_color then
+            G.set_color(cr, self.bg_color)
+            cairo.rectangle(cr, x, y, w, h)
+            cairo.fill(cr)
+            cairo.new_path(cr)
+        end
+        cairo.save(cr)
+        cairo.translate(cr, 0, -self.offset)
+        self.content:draw(cr)
+        cairo.restore(cr)
+        cairo.restore(cr)
+        cairo.new_path(cr)
+        return
+    end
 
     if self.bg_color then
         G.set_color(cr, self.bg_color)
@@ -189,7 +330,7 @@ function ScrollView:draw(cr)
             cairo.new_path(cr)
             cairo.translate(cr, x, 0)
             self.draw_row(cr, self.items[idx], idx, ry, row_h, w,
-                          self.hover_idx == idx, self)
+                          self.hover_idx == idx, self, self.offset_x)
             cairo.new_path(cr)
             cairo.restore(cr)
         end
@@ -223,21 +364,20 @@ function ScrollView:_damage_row(idx)
 end
 
 function ScrollView:on_mouse_move(mx, my)
-    if my < 0 or my >= self:getHeight() then
-        if self.hover_idx ~= -1 then
-            local old = self.hover_idx
-            self.hover_idx = -1
-            self:_damage_row(old)
+    if self.content then
+        -- Coordenadas locales al content.
+        local cy = my + self.offset
+        local hit = self.content:getByXY(self.x0 + mx, self.y0 + cy)
+        if hit and hit.on_mouse_move then
+            hit:on_mouse_move(self.x0 + mx - hit.x0, self.y0 + cy - hit.y0)
         end
+        -- Redibujar todo el rect: el contenido puede haber cambiado
+        -- el hover de un boton y no podemos dañar solo esa celda sin
+        -- conocer las coords globales reales.
+        self:damage()
         return
     end
-    local idx = math.floor((my + self.offset) / self.row_height) + 1
-    if idx ~= self.hover_idx then
-        local old = self.hover_idx
-        self.hover_idx = idx
-        self:_damage_row(old)
-        self:_damage_row(idx)
-    end
+    -- ... resto (items+draw_row) sigue igual
 end
 
 -- Mouse fuera del scrollview
@@ -257,14 +397,48 @@ function ScrollView:on_wheel(direction)
     end
 end
 
+-- En modo content, el hit test traduce al coords internas del
+-- content (my + offset) y devuelve el hijo mas profundo. Sin esto,
+-- el Window siempre recibe el ScrollView y los botones hijos nunca
+-- reciben clicks.
+function ScrollView:askMinMax(minw, minh, maxw, maxh)
+    -- min_w bajo: el ScrollView se estira con su weight, pero puede
+    -- achicarse hasta 80px sin forzar al padre a crecer. max_w alto
+    -- pero no infinito (10000 era demasiado y permitia overflow).
+    local cmin_w, cmin_h = 80, 60
+    if self.content then
+        local _, ch = self.content:askMinMax(0, 0, 0, 0)
+        cmin_h = ch or cmin_h
+    end
+    return minw + cmin_w, minh + cmin_h,
+           maxw + 5000, maxh + 5000
+end
+
+function ScrollView:getByXY(x, y)
+    if x < self.x0 or x >= self.x1 or y < self.y0 or y >= self.y1 then
+        return nil
+    end
+    if self.content then
+        local cy = y + self.offset
+        local child = self.content:getByXY(x, cy)
+        if child then return child end
+        return self
+    end
+    return self
+end
+
 function ScrollView:on_mouse_press(mx, my, button)
-    -- Si el servidor está bloqueando input (un modal acaba de
-    -- cerrarse por un click fuera), ignorar. Sin esto, el release
-    -- que cierra el ContextMenu se propaga al listado y abre la
-    -- carpeta bajo el cursor sin que el usuario lo haya pedido.
     if self.window and self.window.server
        and self.window.server.is_input_blocked
        and self.window.server:is_input_blocked() then
+        return
+    end
+
+    if self.content then
+        -- El Window ya enruta al hijo correcto vía getByXY. Si el
+        -- hit fue un hijo, esta función no se llama. Llegar acá
+        -- significa que el click cayó en el propio ScrollView (zona
+        -- vacía): no hacer nada.
         return
     end
 

@@ -31,4 +31,20 @@ return {
         battery  = "#39bae6",   -- celeste
         disk     = "#e6b450",   -- amarillo
     },
+
+    -- Pesos de derivación de color. Multiplicador sobre bg para
+    -- generar tonos secundarios sin hardcodear hex nuevos.
+    --   1.00 = igual a bg
+    --   0.45 = 55% más oscuro (usado por el sidebar del launcher)
+    weights = {
+        sidebar = 0.45,
+    },
+
+    -- Pesos de derivación de color. Multiplicador sobre bg para
+    -- generar tonos secundarios sin hardcodear hex nuevos.
+    --   1.00 = igual a bg
+    --   0.45 = 55% más oscuro (usado por el sidebar del launcher)
+    weights = {
+        sidebar = 0.45,
+    },
 }

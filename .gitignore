@@ -23,3 +23,4 @@
 # Archivo accidental
 80%,
 /docs/pendientes.txt
+*.bak[0-9]-*

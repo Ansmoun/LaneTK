@@ -142,8 +142,13 @@ function M.draw_text(cr, x, y, text, font, opts)
     -- El color y la posición NO son parte del layout: son del
     -- contexto Cairo y se aplican aquí.
     opts = opts or {}
-    cairo_lib.cairo_set_source_rgb(cr,
-        opts.r or 1.0, opts.g or 1.0, opts.b or 1.0)
+    if opts.a and opts.a < 1.0 then
+        cairo_lib.cairo_set_source_rgba(cr,
+            opts.r or 1.0, opts.g or 1.0, opts.b or 1.0, opts.a)
+    else
+        cairo_lib.cairo_set_source_rgb(cr,
+            opts.r or 1.0, opts.g or 1.0, opts.b or 1.0)
+    end
     cairo_lib.cairo_move_to(cr, x, y)
     pangocairo.pango_cairo_show_layout(cr, layout)
 end

@@ -260,43 +260,53 @@ end
 
 -- ── Suscripcion a eventos ─────────────────────────────────────────
 
--- Se suscribe a PropertyNotify del root. Llama `cb(property_atom, wid)`
--- en cada evento. El segundo argumento es siempre el root (los eventos
--- del root son globales).
---
--- Solo admite un suscriptor a la vez. Llamar subscribe dos veces
--- reemplaza el callback anterior.
+-- Múltiples suscriptores. Cada subscribe devuelve un id que se usa
+-- para unsubscribe. Los callbacks se invocan con (property_atom, wid)
+-- en cada PropertyNotify del root. Si un callback falla, se loguea
+-- pero no afecta a los demás.
 function EWMH:subscribe(cb)
-    self._sub_cb = cb
-    if self._sub_id then return end
-    local mask = bit.bor(
-        xcb.EVENT_MASK.PropertyChange,
-        xcb.EVENT_MASK.SubstructureNotify)
-    xcb.change_window_attributes(self.conn, self.root, mask)
-    xcb.flush(self.conn)
-    -- Registrar el handler con el Server para que enrute eventos del
-    -- root al callback. El Server ya maneja eventos de ventanas
-    -- registradas; para eventos del root hay que exponer un hook.
-    if self.srv.on_root_event then
-        log.warn("ewmh", "srv.on_root_event ya estaba definido; sobreescribiendo")
+    if not self._subs then
+        self._subs = {}
+        self._next_sub_id = 0
+        local mask = bit.bor(
+            xcb.EVENT_MASK.PropertyChange,
+            xcb.EVENT_MASK.SubstructureNotify)
+        xcb.change_window_attributes(self.conn, self.root, mask)
+        xcb.flush(self.conn)
+        if self.srv.on_root_event then
+            log.warn("ewmh",
+                "srv.on_root_event ya estaba definido; sobreescribiendo")
+        end
+        self.srv.on_root_event = function(etype, ev)
+            return self:_handle_event(etype, ev)
+        end
     end
-    self.srv.on_root_event = function(etype, ev)
-        return self:_handle_event(etype, ev)
-    end
-    self._sub_id = true
+    self._next_sub_id = self._next_sub_id + 1
+    local id = self._next_sub_id
+    self._subs[id] = cb
+    return id
 end
 
-function EWMH:unsubscribe()
-    self._sub_cb = nil
-    self._sub_id = nil
-    self.srv.on_root_event = nil
+function EWMH:unsubscribe(id)
+    if not self._subs or not id then return end
+    self._subs[id] = nil
+    if next(self._subs) == nil then
+        self._subs = nil
+        self._next_sub_id = nil
+        self.srv.on_root_event = nil
+    end
 end
 
 function EWMH:_handle_event(etype, ev)
     if etype ~= xcb.EVENT.PropertyNotify then return end
-    if not self._sub_cb then return end
+    if not self._subs then return end
     local pev = ffi.cast("xcb_property_notify_event_t*", ev)
-    self._sub_cb(pev.atom, pev.window)
+    for _, cb in pairs(self._subs) do
+        local ok, err = pcall(cb, pev.atom, pev.window)
+        if not ok then
+            log.warn("ewmh", "subscriber fallo: %s", tostring(err))
+        end
+    end
 end
 
 return M

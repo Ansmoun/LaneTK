@@ -58,10 +58,24 @@ function Area:should_draw()
     -- Si el widget no tiene rect valido, hay que dibujarlo (puede
     -- ser la primera vez).
     if self.x0 == self.x1 or self.y0 == self.y1 then return true end
+    -- Si el widget está dentro de un ScrollView en modo content,
+    -- sus coords son virtuales (antes del translate(-offset) en
+    -- draw). Damage_list tiene coords reales del viewport.
+    -- Traducir rest_ando el offset del padre para que la
+    -- intersección sea válida. Sin esto: o no hay culling (todo
+    -- se dibuja siempre, hover animation se ve cortada por
+    -- saturación) o hay ghosting (hijos visibles quedan fuera del
+    -- damage por el offset).
+    local scroll = self._scroll_parent
+    local dx = scroll and (scroll.offset_x or 0) or 0
+    local dy = scroll and (scroll.offset or 0) or 0
+    local x0, y0, x1, y1 = self.x0 - dx, self.y0 - dy,
+                           self.x1 - dx, self.y1 - dy
+
     for _, r in ipairs(list) do
-        -- r = { x0, y0, x1, y1 } del damage
-        if not (self.x1 <= r[1] or self.x0 >= r[3] or
-                self.y1 <= r[2] or self.y0 >= r[4]) then
+        -- r = { x0, y0, x1, y1 } del damage en coords reales.
+        if not (x1 <= r[1] or x0 >= r[3] or
+                y1 <= r[2] or y0 >= r[4]) then
             return true
         end
     end
@@ -112,7 +126,15 @@ function Area:getHeight() return self.y1 - self.y0 end
 -- repinta solo esa region en el proximo ciclo.
 function Area:damage()
     if self.window and self.window.add_damage then
-        self.window:add_damage(self.x0, self.y0, self.x1, self.y1)
+        -- Si estamos dentro de un ScrollView content, self.x0..y1
+        -- son virtuales. Damage_list usa coords reales. Restar
+        -- el offset para que el rect dañado coincida con la
+        -- posición en pantalla (y con el clip de Window:draw).
+        local scroll = self._scroll_parent
+        local dx = scroll and (scroll.offset_x or 0) or 0
+        local dy = scroll and (scroll.offset or 0) or 0
+        self.window:add_damage(self.x0 - dx, self.y0 - dy,
+                               self.x1 - dx, self.y1 - dy)
     end
 end
 

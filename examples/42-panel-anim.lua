@@ -1,7 +1,7 @@
 -- examples/42-panel-anim.lua
 -- Prueba del panel con crossfade de tabs. Lee las preferencias de
 -- conf.lua. Antes de correr, asegurarse de tener en
--- ~/.config/awesome/conf.lua:
+-- ~/.config/lane/conf.lua:
 --   animate_panel = "true"
 --   anim_hz       = "30"
 --

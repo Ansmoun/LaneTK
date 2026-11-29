@@ -6,7 +6,7 @@ local U = require("lib.helpers.util")
 
 local M = {}
 
-local SEEN_FILE = os.getenv("HOME") .. "/.cache/awesome-net-seen"
+local SEEN_FILE = os.getenv("HOME") .. "/.cache/lane-net-seen"
 
 local vendor_cache = {}
 local hostname_cache = {}

@@ -1,3 +1,20 @@
+-- _ffi_dir_exists: test -d por opendir, sin fork. Antes esto
+-- era io.popen("test -d ...") y forkeaba /bin/sh por cada
+-- palettes_dir() y cada candidato a theme.
+local _ffi = require("ffi")
+pcall(_ffi.cdef, [[
+    typedef struct lanetk_dir DIR;
+    DIR *opendir(const char *name);
+    int closedir(DIR *dirp);
+]])
+local function _ffi_dir_exists(p)
+    if not p or p == "" then return false end
+    local d = _ffi.C.opendir(p)
+    if d == nil then return false end
+    _ffi.C.closedir(d)
+    return true
+end
+
 -- theme.lua: carga una paleta y la expone como la tabla `theme`
 -- que consumen los tabs.
 --
@@ -30,11 +47,7 @@ local M = {}
 M._watchers = {}
 
 local function dir_exists(path)
-    local p = io.popen("test -d '" .. path .. "' && echo yes 2>/dev/null")
-    if not p then return false end
-    local ok = p:read("*l") == "yes"
-    p:close()
-    return ok
+    return _ffi_dir_exists(path)
 end
 
 local function file_exists(path)
@@ -148,6 +161,20 @@ function M.load(palette_path)
     t.telemetry   = p.telemetry or {}
 
     t.bg_rgb        = h2rgb(t.bg)
+    -- Fondo derivado del sidebar (barra lateral de secciones del
+    -- launcher). Prioridad: colors.bg_sidebar explícito > weights.sidebar
+    -- sobre bg > 0.65. Así una paleta sin la clave obtiene un tono
+    -- oscuro coherente sin tocar el archivo.
+    local sidebar_factor = (p.weights and p.weights.sidebar) or 0.45
+    t.bg_sidebar = p.colors.bg_sidebar
+                   or (function()
+                        local d = G.darken(h2rgb(t.bg), sidebar_factor)
+                        return string.format("#%02x%02x%02x",
+                            math.floor(d[1] * 255 + 0.5),
+                            math.floor(d[2] * 255 + 0.5),
+                            math.floor(d[3] * 255 + 0.5))
+                      end)()
+    t.bg_sidebar_rgb = h2rgb(t.bg_sidebar)
     t.bg_card_rgb   = h2rgb(t.bg_card)
     t.bg_focus_rgb  = h2rgb(t.bg_focus)
     t.separator_rgb = h2rgb(t.separator)
@@ -223,6 +250,16 @@ function M.reload_in_place(T, palette_path)
     T.telemetry   = p.telemetry or {}
 
     T.bg_rgb        = h2rgb(T.bg)
+    local sidebar_factor = (p.weights and p.weights.sidebar) or 0.45
+    T.bg_sidebar = p.colors.bg_sidebar
+                   or (function()
+                        local d = G.darken(h2rgb(T.bg), sidebar_factor)
+                        return string.format("#%02x%02x%02x",
+                            math.floor(d[1] * 255 + 0.5),
+                            math.floor(d[2] * 255 + 0.5),
+                            math.floor(d[3] * 255 + 0.5))
+                      end)()
+    T.bg_sidebar_rgb = h2rgb(T.bg_sidebar)
     T.bg_card_rgb   = h2rgb(T.bg_card)
     T.bg_focus_rgb  = h2rgb(T.bg_focus)
     T.separator_rgb = h2rgb(T.separator)
