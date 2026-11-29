@@ -162,6 +162,9 @@ function Icon:draw(cr)
 end
 
 function Icon:on_mouse_press(mx, my, button)
+    require("lib.log").info("click", "Icon:on_mouse_press mx=%s my=%s b=%s cb=%s",
+        tostring(mx), tostring(my), tostring(button),
+        tostring(self._on_click ~= nil or (self.opts and self.opts.on_click ~= nil)))
     -- Soporta dos nombres de callback:
     --   self._on_click       -> preferido. El Window no lo dispara
     --                          en ButtonRelease, así que se ejecuta

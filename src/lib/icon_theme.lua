@@ -1,3 +1,17 @@
+local _ffi = require("ffi")
+pcall(_ffi.cdef, [[
+    typedef struct lanetk_dir DIR;
+    DIR *opendir(const char *name);
+    int closedir(DIR *dirp);
+]])
+local function _ffi_dir_exists(p)
+    if not p or p == "" then return false end
+    local d = _ffi.C.opendir(p)
+    if d == nil then return false end
+    _ffi.C.closedir(d)
+    return true
+end
+
 -- icon_theme.lua: resuelve nombres de iconos del tema activo de GTK.
 --
 -- API:
@@ -117,8 +131,8 @@ local function find_in_theme(theme, name, size)
     for _, base in ipairs(bases) do
         for _, sd in ipairs(size_dirs) do
             local sd_path = base .. "/" .. sd
-            local exists = os.execute("test -d '" .. sd_path .. "'")
-            if exists == true then
+            local exists = _ffi_dir_exists(sd_path)
+            if exists then
                 for _, cat in ipairs(COMMON_CATS) do
                     local p = try_file(sd_path .. "/" .. cat, name)
                     if p then return p end

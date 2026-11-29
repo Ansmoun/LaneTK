@@ -19,6 +19,20 @@
 
 local M = {}
 
+local ffi = require("ffi")
+pcall(ffi.cdef, [[
+    typedef struct lanetk_dir DIR;
+    DIR *opendir(const char *name);
+    int closedir(DIR *dirp);
+]])
+local function dir_exists(p)
+    if not p or p == "" then return false end
+    local d = ffi.C.opendir(p)
+    if d == nil then return false end
+    ffi.C.closedir(d)
+    return true
+end
+
 local _root  = nil
 local _index = nil
 local _cache = {}       -- "name:size" -> surface | false
@@ -100,16 +114,26 @@ local function build_index()
 
     local function scan_root(root)
         if not root or root == "" then return end
-        -- SVG primero: si un nombre existe en ambos formatos, gana el SVG.
-        local svg_idx = scan_tree(root .. "/icons-src", "svg",
-            "icons%-src/(.+)$")
-        local png_idx = scan_tree(root .. "/icons-png", "png",
-            "icons%-png/[^/]+/(.+)$")
-        for k, v in pairs(svg_idx) do
-            idx[k] = idx[k] or v
+        -- Chequear existencia con opendir (cero fork). Sin esto,
+        -- find falla rápido (ENOENT) pero igual forkea /bin/sh +
+        -- /usr/sbin/find por cada dir inexistente. En el boot del
+        -- launcher aparecieron 4 find: 1 útil (lanetk/icons-src)
+        -- y 3 a dirs que no existen (launcher/icons-*, lanetk/icons-png).
+        local src_dir = root .. "/icons-src"
+        local png_dir = root .. "/icons-png"
+
+        if dir_exists(src_dir) then
+            local svg_idx = scan_tree(src_dir, "svg", "icons%-src/(.+)$")
+            for k, v in pairs(svg_idx) do
+                idx[k] = idx[k] or v
+            end
         end
-        for k, v in pairs(png_idx) do
-            idx[k] = idx[k] or v
+        if dir_exists(png_dir) then
+            local png_idx = scan_tree(png_dir, "png",
+                "icons%-png/[^/]+/(.+)$")
+            for k, v in pairs(png_idx) do
+                idx[k] = idx[k] or v
+            end
         end
     end
 

@@ -2,6 +2,11 @@
 -- Motor de animaciones. Pool de animaciones activas con un timer
 -- global que solo corre mientras hay animaciones. En reposo, coste
 -- cero (no hay timer registrado).
+--
+-- Gate opcional: si el caller pasa { gate = <tabla>, app = "<nombre>" }
+-- a M.init, cada primitiva consulta gate.should(effect, { app = ... }).
+-- Si off: aplica estado final síncrono, sin timer, y llama al on_done.
+-- Sin gate: se comporta como antes.
 
 local log       = require("lib.log")
 local timer_mod = require("lib.timer")
@@ -16,32 +21,43 @@ local FRAME_MS = 33
 local crossfade_depth     = 0
 local crossfade_saved_fps = 30
 
--- ── Easing functions ──────────────────────────────────────────
+M._gate = nil
+M._app  = nil
+
+local function gated(effect, ctx)
+    if not M._gate then return true end
+    local c = { app = M._app }
+    if ctx then for k, v in pairs(ctx) do c[k] = v end end
+    local ok, r = pcall(M._gate.should, effect, c)
+    if not ok then
+        log.warn("anim", "gate.should fallo: %s", tostring(r))
+        return true
+    end
+    return r and true or false
+end
+
+function M.gated(effect, ctx) return gated(effect, ctx) end
 
 M.EASE = {
     linear = function(t) return t end,
-
     in_quad     = function(t) return t * t end,
     out_quad    = function(t) return 1 - (1 - t) * (1 - t) end,
     in_out_quad = function(t)
         if t < 0.5 then return 2 * t * t end
         return 1 - (-2 * t + 2) ^ 2 / 2
     end,
-
     in_cubic     = function(t) return t * t * t end,
     out_cubic    = function(t) return 1 - (1 - t) ^ 3 end,
     in_out_cubic = function(t)
         if t < 0.5 then return 4 * t * t * t end
         return 1 - (-2 * t + 2) ^ 3 / 2
     end,
-
     in_quart     = function(t) return t * t * t * t end,
     out_quart    = function(t) return 1 - (1 - t) ^ 4 end,
     in_out_quart = function(t)
         if t < 0.5 then return 8 * t * t * t * t end
         return 1 - (-2 * t + 2) ^ 4 / 2
     end,
-
     in_expo  = function(t)
         if t == 0 then return 0 end
         return 2 ^ (10 * t - 10)
@@ -56,7 +72,6 @@ M.EASE = {
         if t < 0.5 then return 2 ^ (20 * t - 10) / 2 end
         return (2 - 2 ^ (-20 * t + 10)) / 2
     end,
-
     out_back = function(t)
         local c1, c3 = 1.70158, 2.70158
         return 1 + c3 * (t - 1) ^ 3 + c1 * (t - 1) ^ 2
@@ -65,14 +80,12 @@ M.EASE = {
         local c1, c3 = 1.70158, 2.70158
         return c3 * t * t * t - c1 * t * t
     end,
-
     out_elastic = function(t)
         if t == 0 then return 0 end
         if t == 1 then return 1 end
         local c4 = (2 * math.pi) / 3
         return 2 ^ (-10 * t) * math.sin((t * 10 - 0.75) * c4) + 1
     end,
-
     out_bounce = function(t)
         local n1, d1 = 7.5625, 2.75
         if t < 1 / d1 then return n1 * t * t end
@@ -89,19 +102,22 @@ M.EASE = {
     end,
 }
 
--- ── Estado global ─────────────────────────────────────────────
-
 function M.init(server, opts)
     srv = server
     if opts and opts.fps then
         FPS = opts.fps
         FRAME_MS = math.max(1, math.floor(1000 / FPS))
     end
-    log.info("anim", "init (fps=%d)", FPS)
+    if opts then
+        if opts.gate ~= nil then M._gate = opts.gate end
+        if opts.app  ~= nil then M._app  = opts.app  end
+    end
+    log.info("anim", "init (fps=%d, gate=%s, app=%s)",
+        FPS, M._gate and "on" or "off", tostring(M._app))
 end
 
-
-
+function M.set_gate(g) M._gate = g end
+function M.set_app(a)  M._app  = a end
 function M.count() return #active end
 function M.fps()   return FPS end
 
@@ -109,8 +125,6 @@ local function stop_timer()
     if timer then timer:cancel(); timer = nil end
 end
 
--- Forward declaration (tick se usa en ensure_timer, ensure_timer en
--- push, push en tick → mutuo).
 local tick
 local ensure_timer
 local run_on_done
@@ -135,11 +149,9 @@ end
 
 tick = function()
     if #active == 0 then stop_timer(); return end
-
     local now = timer_mod.now_ms()
     local snapshot = {}
     for i, a in ipairs(active) do snapshot[i] = a end
-
     for _, a in ipairs(snapshot) do
         if not a.done then
             if a.is_spring then
@@ -150,8 +162,7 @@ tick = function()
                 a.pos = a.pos + a.vel * dt
                 local ok, err = pcall(a.apply, a.pos, a.pos)
                 if not ok then
-                    log.error("anim", "spring apply fallo: %s",
-                        tostring(err))
+                    log.error("anim", "spring apply fallo: %s", tostring(err))
                 end
                 if math.abs(dx) < 0.001 and math.abs(a.vel) < 0.001 then
                     a.apply(a.target, a.target)
@@ -173,7 +184,6 @@ tick = function()
             end
         end
     end
-
     reap()
 end
 
@@ -195,10 +205,16 @@ local function push(a)
     return make_handle(a)
 end
 
--- ── API básica ────────────────────────────────────────────────
+local NOOP = { cancel = function() end, get = function() return nil end }
 
 function M.tween(area, prop, from, to, duration_ms, easing, on_done)
     if not srv then error("anim: llama a anim.init(srv) primero") end
+    if not gated("tween", { area = area }) then
+        area[prop] = to
+        if area.damage then area:damage() end
+        if on_done then pcall(on_done) end
+        return NOOP
+    end
     local a = {
         start_ms    = timer_mod.now_ms(),
         duration_ms = duration_ms,
@@ -214,13 +230,19 @@ end
 
 function M.tween_rgb(area, prop, from, to, duration_ms, easing, on_done)
     if not srv then error("anim: llama a anim.init(srv) primero") end
-    local from_c = { from[1], from[2], from[3] }
-    local to_c   = { to[1],   to[2],   to[3] }
     local tgt = area[prop]
     if not tgt then
         tgt = { 0, 0, 0 }
         area[prop] = tgt
     end
+    if not gated("tween", { area = area }) then
+        tgt[1], tgt[2], tgt[3] = to[1], to[2], to[3]
+        if area.damage then area:damage() end
+        if on_done then pcall(on_done) end
+        return NOOP
+    end
+    local from_c = { from[1], from[2], from[3] }
+    local to_c   = { to[1],   to[2],   to[3] }
     local a = {
         start_ms    = timer_mod.now_ms(),
         duration_ms = duration_ms,
@@ -238,6 +260,11 @@ end
 
 function M.tween_custom(area, apply_fn, duration_ms, easing, on_done)
     if not srv then error("anim: llama a anim.init(srv) primero") end
+    if not gated("tween", { area = area }) then
+        pcall(apply_fn, 1, 1)
+        if on_done then pcall(on_done) end
+        return NOOP
+    end
     local a = {
         start_ms    = timer_mod.now_ms(),
         duration_ms = duration_ms,
@@ -251,10 +278,14 @@ function M.tween_custom(area, apply_fn, duration_ms, easing, on_done)
     return push(a)
 end
 
--- ── Spring ────────────────────────────────────────────────────
-
 function M.spring(area, prop, target, opts, on_done)
     if not srv then error("anim: llama a anim.init(srv) primero") end
+    if not gated("spring", { area = area }) then
+        area[prop] = target
+        if area.damage then area:damage() end
+        if on_done then pcall(on_done) end
+        return NOOP
+    end
     opts = opts or {}
     local a = {
         is_spring = true,
@@ -272,10 +303,12 @@ function M.spring(area, prop, target, opts, on_done)
     return push(a)
 end
 
--- ── Composición ───────────────────────────────────────────────
-
 function M.delay(ms, fn)
     if not srv then error("anim: llama a anim.init(srv) primero") end
+    if not gated("delay") then
+        if fn then pcall(fn) end
+        return NOOP
+    end
     local a = {
         start_ms    = timer_mod.now_ms(),
         duration_ms = ms,
@@ -298,14 +331,11 @@ function M.sequence(steps, on_done)
         local s = steps[i]
         local k = s.kind or "tween"
         if k == "tween" then
-            M.tween(s.area, s.prop, s.from, s.to, s.duration,
-                s.easing, next_step)
+            M.tween(s.area, s.prop, s.from, s.to, s.duration, s.easing, next_step)
         elseif k == "tween_rgb" then
-            M.tween_rgb(s.area, s.prop, s.from, s.to, s.duration,
-                s.easing, next_step)
+            M.tween_rgb(s.area, s.prop, s.from, s.to, s.duration, s.easing, next_step)
         elseif k == "custom" then
-            M.tween_custom(s.area, s.apply, s.duration,
-                s.easing, next_step)
+            M.tween_custom(s.area, s.apply, s.duration, s.easing, next_step)
         elseif k == "spring" then
             M.spring(s.area, s.prop, s.to, s.opts, next_step)
         elseif k == "delay" then
@@ -321,14 +351,11 @@ function M.sequence(steps, on_done)
     next_step()
 end
 
--- Repite una animación al terminar. Acepta números (tween) o tablas
--- {r,g,b} (tween_rgb). mode = "repeat" o "ping-pong".
 function M.loop(area, prop, from, to, duration_ms, easing, mode, on_cycle)
     mode = mode or "repeat"
     local is_rgb = (type(from) == "table")
     local handle = { cancelled = false }
     local phase = 1
-
     local function step()
         if handle.cancelled then return end
         local a, b
@@ -337,14 +364,12 @@ function M.loop(area, prop, from, to, duration_ms, easing, mode, on_cycle)
         else
             a, b = from, to
         end
-
         local function cb()
             if handle.cancelled then return end
             if on_cycle then
                 local ok, err = pcall(on_cycle, phase)
                 if not ok then
-                    log.error("anim", "loop cycle fallo: %s",
-                        tostring(err))
+                    log.error("anim", "loop cycle fallo: %s", tostring(err))
                 end
             end
             if mode == "ping-pong" then
@@ -352,18 +377,13 @@ function M.loop(area, prop, from, to, duration_ms, easing, mode, on_cycle)
             end
             step()
         end
-
         if is_rgb then
-            handle._inner = M.tween_rgb(area, prop, a, b,
-                duration_ms, easing, cb)
+            handle._inner = M.tween_rgb(area, prop, a, b, duration_ms, easing, cb)
         else
-            handle._inner = M.tween(area, prop, a, b,
-                duration_ms, easing, cb)
+            handle._inner = M.tween(area, prop, a, b, duration_ms, easing, cb)
         end
     end
-
     step()
-
     return {
         cancel = function()
             handle.cancelled = true
@@ -379,7 +399,6 @@ function M.stagger(list, opts)
     local easing   = opts.easing   or M.EASE.out_cubic
     local on_done  = opts.on_done
     local handles = {}
-
     for i, item in ipairs(list) do
         local wait = (i - 1) * delay
         M.delay(wait, function()
@@ -387,7 +406,6 @@ function M.stagger(list, opts)
                 duration, easing, (i == #list) and on_done or nil)
         end)
     end
-
     return {
         cancel = function()
             for _, h in pairs(handles) do
@@ -397,22 +415,14 @@ function M.stagger(list, opts)
     }
 end
 
--- ── Snapshot y crossfade ─────────────────────────────────────
-
--- Renderiza un Area a un image_surface ARGB32 del tamaño del área.
--- El origen del surface corresponde a (area.x0, area.y0). Fuerza
--- should_draw = true durante el snapshot para que el árbol completo
--- se dibuje aunque el damage_list esté vacío.
 function M.snapshot(area, opts)
     opts = opts or {}
     local w = opts.w or area:getWidth()
     local h = opts.h or area:getHeight()
     if not w or not h or w <= 0 or h <= 0 then return nil end
-
     local cairo = require("lib.cairo")
     local surface = cairo.image_surface_create(w, h, cairo.FORMAT.ARGB32)
     local cr = cairo.context(surface)
-
     local win = area.window
     local saved_force, saved_damage
     if win then
@@ -421,55 +431,27 @@ function M.snapshot(area, opts)
         win.force_redraw = true
         win.damage_list = {}
     end
-
     cairo.save(cr)
     cairo.translate(cr, -area.x0, -area.y0)
     area:draw(cr)
     cairo.restore(cr)
     cairo.flush_surface(surface)
     cairo.destroy_context(cr)
-
     if win then
         win.force_redraw = saved_force
         win.damage_list = saved_damage
     end
-
     return surface
 end
 
--- Crossfade entre un área vieja y un área nueva. Hace:
---   1. snapshot del área vieja.
---   2. set_overlay con ese snapshot (alpha 1).
---   3. llama swap_fn() para que el consumidor cambie el contenido.
---   4. anima el alpha del overlay de 1 a 0.
---   5. limpia el overlay y destruye el surface.
--- Crossfade entre un área vieja y un área nueva. Hace:
---   1. Si hay un crossfade en curso, lo cancela y limpia su surface.
---   2. snapshot del área vieja.
---   3. set_overlay con ese snapshot (alpha 1).
---   4. llama swap_fn() para que el consumidor cambie el contenido.
---   5. anima el alpha del overlay de 1 a 0.
---   6. limpia el overlay y destruye el surface.
---
--- Solo puede haber un crossfade activo a la vez. Llamar a crossfade
--- durante uno activo cancela el anterior y empieza el nuevo desde
--- el estado actual del Stack (sin snapshot intermedio del overlay).
--- Crossfade entre un área vieja y un área nueva. Hace:
---   1. Si hay un crossfade en curso, lo cancela y limpia su surface.
---   2. snapshot del área vieja.
---   3. set_overlay con ese snapshot (alpha 1).
---   4. llama swap_fn() para que el consumidor cambie el contenido.
---   5. anima el alpha del overlay de 1 a 0.
---   6. limpia el overlay y destruye el surface.
---
--- Solo puede haber un crossfade activo a la vez. Llamar a crossfade
--- durante uno activo cancela el anterior y empieza el nuevo desde
--- el estado actual del Stack (sin snapshot intermedio del overlay).
 function M.crossfade(window, old_area, swap_fn, duration_ms, opts)
     opts = opts or {}
     if not srv then error("anim: llama a anim.init(srv) primero") end
-
-    -- Cancelar crossfade anterior si lo hay.
+    if not gated("crossfade", { window = window, area = old_area }) then
+        if swap_fn then pcall(swap_fn) end
+        if opts.on_done then pcall(opts.on_done) end
+        return NOOP
+    end
     if M._current then
         local prev = M._current
         M._current = nil
@@ -483,54 +465,34 @@ function M.crossfade(window, old_area, swap_fn, duration_ms, opts)
             window:clear_overlay()
         end
     end
-
     local orig_x0, orig_y0, orig_x1, orig_y1 =
         old_area.x0, old_area.y0, old_area.x1, old_area.y1
     local snap = M.snapshot(old_area)
     if not snap then
-        return nil
+        if swap_fn then pcall(swap_fn) end
+        if opts.on_done then pcall(opts.on_done) end
+        return NOOP
     end
-
     local is_first = (crossfade_depth == 0)
     crossfade_depth = crossfade_depth + 1
     if opts.fps and is_first then
         crossfade_saved_fps = FPS
         M.set_fps(opts.fps)
     end
-
     window:set_overlay(snap, old_area.x0, old_area.y0, 1.0)
     if swap_fn then swap_fn() end
-    -- Si el rect del área cambió tras el swap (los
-    -- sub-tabs con layouts distintos ajustan mínimos y
-    -- el rect se desplaza ligeramente), el overlay queda
-    -- desalineado con el árbol nuevo y tapa contenido
-    -- con basura vieja en los primeros frames. Cancelar
-    -- el crossfade y dejar el cambio directo.
     if old_area.x0 ~= orig_x0 or old_area.y0 ~= orig_y0
        or old_area.x1 ~= orig_x1 or old_area.y1 ~= orig_y1 then
-        -- El rect del area cambio tras el swap_fn. Con el fix de
-        -- Stack:askMinMax esto es raro, pero puede pasar en layouts
-        -- que cambian mucho entre paginas. En vez de cancelar el
-        -- fade (que se ve como un salto brusco), reposicionamos el
-        -- overlay a la nueva posicion y seguimos. El contenido del
-        -- overlay es del tab viejo, pero el cambio de rect es chico
-        -- y el fade sigue viendose bien.
         if window.overlay then
             window.overlay.x = old_area.x0
             window.overlay.y = old_area.y0
         end
     end
-
     local cairo = require("lib.cairo")
     local initial_w = window.width
     local initial_h = window.height
     local extra = opts.extra_damage_area
-
-    local state = {
-        snap = snap,
-        cancelled = false,
-    }
-
+    local state = { snap = snap, cancelled = false }
     local function cleanup(call_on_done)
         if state.snap then
             cairo.destroy_surface(state.snap)
@@ -548,18 +510,15 @@ function M.crossfade(window, old_area, swap_fn, duration_ms, opts)
             opts.on_done()
         end
     end
-
     local handle
     handle = M.tween_custom(window, function(eased)
         if state.cancelled then return end
-
         if window.width ~= initial_w or window.height ~= initial_h then
             state.cancelled = true
             cleanup(false)
             if handle then handle:cancel() end
             return
         end
-
         if window.overlay then
             window.overlay.alpha = 1.0 - eased
         end
@@ -569,10 +528,6 @@ function M.crossfade(window, old_area, swap_fn, duration_ms, opts)
             local h = cairo.surface_height(ov.surface)
             window:add_damage(ov.x, ov.y, ov.x + w, ov.y + h)
         end
-        -- Dañar también el área extra (TabsBar) para que se repinte
-        -- en cada frame del crossfade. Sin esto, el TabsBar queda
-        -- fuera del damage parcial y su estado visual puede quedar
-        -- desincronizado con el tab activo en ventanas grandes.
         if extra and extra.x1 > extra.x0 then
             window:add_damage(extra.x0, extra.y0, extra.x1, extra.y1)
         end
@@ -580,13 +535,10 @@ function M.crossfade(window, old_area, swap_fn, duration_ms, opts)
         if state.cancelled then return end
         cleanup(true)
     end)
-
     state.handle = handle
     M._current = state
-
     return handle
 end
-
 
 function M.stop_all()
     for _, a in ipairs(active) do a.done = true end
@@ -594,15 +546,10 @@ function M.stop_all()
     stop_timer()
 end
 
--- Devuelve true si el motor está inicializado (anim.init llamado).
--- El TabbedPanel lo consulta antes de intentar animar.
 function M.is_ready()
     return srv ~= nil
 end
 
--- Cambia el FPS del motor. Si hay un timer corriendo, lo reinicia
--- con el nuevo intervalo. Útil para animaciones que quieren un FPS
--- distinto (por ejemplo, crossfades a 20 FPS para reducir coste).
 function M.set_fps(n)
     FPS = n
     FRAME_MS = math.max(1, math.floor(1000 / n))

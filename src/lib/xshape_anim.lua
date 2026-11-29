@@ -1,5 +1,6 @@
 -- xshape_anim.lua: reveal de cortina con XShape, reutilizable.
--- Extraido de launcher/logout tras el tercer uso identico.
+-- Gate opcional: opts.gate.should("reveal", { app = opts.app }).
+-- Si off, show()/hide() aplican la mascara final síncrona, sin timer.
 
 local xcb = require("lib.xcb")
 local ffi = require("ffi")
@@ -13,7 +14,6 @@ local function build_rounded_rects(w, h, r, visible_h)
     local y_start = h - visible_h
     local r2 = r * r
     local rects = {}
-
     local function dx_at(y)
         local dx = 0
         if y < r then
@@ -28,7 +28,6 @@ local function build_rounded_rects(w, h, r, visible_h)
         if dx < 0 then dx = 0 end
         return dx
     end
-
     local prev_dx, run_y0 = nil, nil
     local function flush_run(y_end)
         if prev_dx ~= nil then
@@ -38,7 +37,6 @@ local function build_rounded_rects(w, h, r, visible_h)
             end
         end
     end
-
     local y = y_start
     while y < h and y < r do
         local dx = dx_at(y)
@@ -68,11 +66,6 @@ local function build_rounded_rects(w, h, r, visible_h)
     return rects
 end
 
--- M.attach{ srv, win, w, h, radius, ms?, steps? } -> handle
--- handle:show()   -- anima de 0 a 1
--- handle:hide()   -- anima de 1 a 0
--- handle:reset()  -- mascara vacia instantanea
--- handle:visible() -- bool
 function M.attach(opts)
     local srv = opts.srv
     local win = opts.win
@@ -80,6 +73,15 @@ function M.attach(opts)
     local radius = opts.radius or 12
     local ms = opts.ms or 240
     local steps = opts.steps or 16
+    local gate = opts.gate
+    local app  = opts.app
+
+    local function reveal_allowed()
+        if not gate then return true end
+        local ok, r = pcall(gate.should, "reveal", { app = app })
+        if not ok then return true end
+        return r and true or false
+    end
 
     local self = {
         win = win, w = w, h = h, radius = radius,
@@ -92,11 +94,9 @@ function M.attach(opts)
         if visible_h == self.last and not input_too then return end
         self.last = visible_h
         local rects = build_rounded_rects(w, h, radius, visible_h)
-        xcb.shape_rectangles(srv.conn, win.id, rects,
-            { kind = xcb.SHAPE_KIND.Bounding })
+        xcb.shape_rectangles(srv.conn, win.id, rects, { kind = xcb.SHAPE_KIND.Bounding })
         if input_too then
-            xcb.shape_rectangles(srv.conn, win.id, rects,
-                { kind = xcb.SHAPE_KIND.Input })
+            xcb.shape_rectangles(srv.conn, win.id, rects, { kind = xcb.SHAPE_KIND.Input })
         end
         xcb.flush(srv.conn)
     end
@@ -108,33 +108,60 @@ function M.attach(opts)
         apply(0, true)
     end
 
-    function self:animate(to)
-        if self.target == to and self.current == to then return end
+    function self:snap(to, on_done)
+        if self._timer then self._timer:cancel(); self._timer = nil end
+        self.current = to
+        self.target = to
+        self.last = -1
+        local vis = (to >= 1) and h or 0
+        apply(vis, true)
+        if on_done then pcall(on_done, to) end
+    end
+
+    function self:animate(to, on_done)
+        if self.target == to and self.current == to then
+            if on_done then on_done(to) end
+            return
+        end
+        if not reveal_allowed() then
+            self:snap(to, on_done)
+            return
+        end
+        if self._timer then self._timer:cancel(); self._timer = nil end
         local from = self.current
         self.target = to
-        xcb.flush(srv.conn)
-        local step_ms = ms / steps
-        for i = 1, steps do
+        local step_ms = math.max(1, math.floor(ms / steps))
+        local i = 0
+        self._timer = srv:add_timer(step_ms, function()
+            i = i + 1
             local t = i / steps
+            if t > 1 then t = 1 end
             local e = t * t * (3 - 2 * t)
             self.current = from + (to - from) * e
             local vis = math.floor(self.current * h + 0.5)
             apply(vis, i == steps)
-            if i < steps then
-                ffi.C.usleep(math.floor(step_ms * 1000))
+            if i >= steps then
+                if self._timer then self._timer:cancel(); self._timer = nil end
+                self.current = to
+                if on_done then on_done(to) end
             end
+        end)
+    end
+
+    function self:show(on_done)
+        if self.target == 1 and self.current == 1 then
+            if on_done then on_done(1) end
+            return
         end
-        self.current = to
+        self:animate(1, on_done)
     end
 
-    function self:show()
-        if self.target == 1 then return end
-        self:animate(1)
-    end
-
-    function self:hide()
-        if self.target == 0 then return end
-        self:animate(0)
+    function self:hide(on_done)
+        if self.target == 0 and self.current == 0 then
+            if on_done then on_done(0) end
+            return
+        end
+        self:animate(0, on_done)
     end
 
     function self:visible()
