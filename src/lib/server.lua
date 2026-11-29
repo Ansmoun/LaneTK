@@ -276,7 +276,15 @@ function Server:_process_events()
         if wid then
             local win = self.windows[wid]
             if win then
-                win:_dispatch(etype, ev)
+                -- Protegido: un error en un callback de ventana
+                -- (tecla, mouse, resize, draw) no debe matar el
+                -- proceso entero. Se registra y el loop sigue.
+                local ok, err = pcall(win._dispatch, win, etype, ev)
+                if not ok then
+                    log.error("server",
+                        "dispatch fallo (wid=0x%x, etype=%d): %s",
+                        wid, etype, tostring(err))
+                end
             elseif wid == root_id and self.on_root_event then
                 self.on_root_event(etype, ev)
             end
@@ -294,6 +302,25 @@ function Server:add_fd(fd, cb)
     self.extra_fds[#self.extra_fds + 1] = { fd = fd, cb = cb }
     log.info("server", "fd externo registrado (fd=%d)", fd)
     return fd
+end
+
+-- Da de baja un fd externo (tipico: el PTY de una tab cerrada).
+-- Marca en vez de remover: remove_fd puede llamarse desde dentro
+-- de un callback fd mientras _process_extra_fds lo esta iterando.
+-- Los muertos se compactan al inicio de cada vuelta del loop.
+-- Sin esto, el fd cerrado queda en el poll para siempre: poll
+-- devuelve POLLNVAL al instante, el callback se dispara en cada
+-- vuelta y el loop gira al 100% de CPU.
+function Server:remove_fd(fd)
+    if not self.extra_fds then return end
+    for _, e in ipairs(self.extra_fds) do
+        if e.fd == fd then
+            e.fd = nil
+            e.cb = nil
+            e.ready = false
+            e.dead = true
+        end
+    end
 end
 
 -- Llama a los callbacks de los fds externos que esten marcados
@@ -351,6 +378,22 @@ function Server:_loop()
             timeout = self:_next_timer_delay()
         end
 
+        -- Compactar los extra_fds muertos (remove_fd marca, no
+        -- borra) ANTES de armar fd_list: el mapeo indice fd_list ->
+        -- extra_fds debe quedar consistente para ready[].
+        if self.extra_fds then
+            local n = 0
+            for _, e in ipairs(self.extra_fds) do
+                if not e.dead then
+                    n = n + 1
+                    self.extra_fds[n] = e
+                end
+            end
+            for i = #self.extra_fds, n + 1, -1 do
+                self.extra_fds[i] = nil
+            end
+        end
+
         local fd_list = { self.fd }
         for _, e in ipairs(self.extra_fds or {}) do
             fd_list[#fd_list + 1] = e.fd
@@ -385,7 +428,13 @@ function Server:_loop()
         self:_process_extra_fds()
 
         for _, win in pairs(self.windows) do
-            win:draw()
+            -- Protegido igual que dispatch: un error de dibujo no
+            -- tumba la app. El proximo ciclo reintenta el frame.
+            local ok, err = pcall(win.draw, win)
+            if not ok then
+                log.error("server", "draw fallo (wid=%s): %s",
+                    tostring(win.id), tostring(err))
+            end
         end
     end
 end
