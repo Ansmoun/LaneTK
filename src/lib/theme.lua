@@ -22,7 +22,7 @@ end
 --   1. Env var LANETK_PALETTE
 --        - si es ruta absoluta, se usa tal cual
 --        - si es nombre (ej "nord"), busca en PALETTE_DIR/nord.lua
---   2. Archivo de config del usuario: ~/.config/lanetk/palette
+--   2. Archivo de config del usuario: ~/.config/lane/palette
 --        Una sola linea con el nombre de la paleta.
 --   3. Default: PALETTE_DIR/gruvbox-warm.lua
 --

@@ -13,7 +13,15 @@
 -- se usa el tamano intrinseco del SVG.
 
 local ffi = require("bindings.cdef.svg")
-local lib = ffi.load("/usr/lib/libresvg.so.0.48")
+-- Ruta tipica en Void. En distros multiarch (Debian, Ubuntu) la
+-- libreria vive en el triplet del sistema o en LD_LIBRARY_PATH.
+--
+-- OJO con select(2, pcall(...)): si ffi.load falla, pcall devuelve
+-- (false, mensaje) y select(2, ...) es el MENSAJE, que es truthy:
+-- el 'or' no caeria al fallback y lib quedaria siendo un string.
+-- Hay que mirar el primer valor de pcall.
+local ok_svg, lib = pcall(ffi.load, "/usr/lib/libresvg.so.0.48")
+if not ok_svg then lib = ffi.load("libresvg.so.0.48") end
 
 -- cairo: para crear el surface y copiar los pixeles
 local cffi = require("bindings.cdef.cairo")
