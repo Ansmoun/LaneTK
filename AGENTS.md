@@ -101,15 +101,12 @@ pkill Xvfb; rm -f /tmp/.X97-lock /tmp/.X11-unix/X97
 
 ## Estado del código (última actualización: tras el fix del scroll)
 
-- **LaneTK**: `main` = PRs #1–#3 fusionadas. El trabajo del owner (unix_socket,
-  signalfd, ScrollView culling, askMinMax, damage en coords reales, etc.) está
-  en `origin/mi-main` y en la rama `install-mi-main-43d562` (= lo que corre en
-  `/opt/lanetk` del owner). **PENDIENTE el OK del owner para integrar mi-main a
-  main oficial.**
-- **laneter**: versión probada y funcionando = rama `laneter-merged-43d562`
-  (6 commits del owner: clipboard, PTY EAGAIN, SIGPIPE, tabstrip, sanitización
-  UTF-8 + merge de fix de estabilidad). **PENDIENTE OK para fast-forward de
-  `main`.**
+- **LaneTK**: `main` = PRs #1–#3 + TODO el trabajo del owner (mi-main:
+  unix_socket, signalfd, ScrollView culling, askMinMax, damage en coords
+  reales, popover/prompt/table/tabstrip/textpopup) fusionado en main. La
+  rama `mi-main` se conserva como referencia histórica.
+- **laneter**: `main` = versión probada por el owner (clipboard, PTY EAGAIN,
+  SIGPIPE, tabstrip, UTF-8).
 - **lane-files**: `main` incluye extracción/compresión (tar/zip/7z), auto-
   refresh inotify con debounce, orden de archivos, historial Alt+Left/Right,
   selección por rango, Ctrl+L, enlaces simbólicos, y el fix de scroll/watcher.
@@ -127,6 +124,5 @@ pkill Xvfb; rm -f /tmp/.X97-lock /tmp/.X11-unix/X97
 - lane-files: FFI readdir+stat en `tab/fs.lua` (quitar io.popen);
   autocompletado Tab en input de ruta; "Copiar a.../Mover a..."; Ctrl+S
   seleccionar por patrón.
-- laneter: estabilidad general (hubo crashes reportados; el fix de clipboard/
-  PTY/SIGPIPE ya está en `laneter-merged-43d562`).
-- Preguntar siempre antes de integrar trabajo del owner a `main` oficial.
+- Ecosistema: ver ROADMAP.md (config unificada, tema, widgets flotantes,
+  agnosticismo de WM).
