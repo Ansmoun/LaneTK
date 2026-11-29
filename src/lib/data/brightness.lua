@@ -27,6 +27,31 @@ end
 
 function M.available() return base() ~= nil end
 
+-- Fija el brillo en porcentaje (1..100). Prefiere brightnessctl
+-- (respeta permisos udev); si no existe, escribe sysfs directo.
+function M.set(pct)
+    local b = base()
+    if not b then return end
+    pct = math.max(1, math.min(100, math.floor(tonumber(pct) or 0)))
+    local dev = b:match("([^/]+)$")
+    local h = io.popen("command -v brightnessctl 2>/dev/null")
+    local has_ctl = h and h:read("*l") ~= nil
+    if h then h:close() end
+    if has_ctl then
+        os.execute(string.format(
+            "brightnessctl -d %s set %d%% >/dev/null 2>&1", dev, pct))
+    else
+        local max = num(b .. "/max_brightness")
+        if max and max > 0 then
+            local f = io.open(b .. "/brightness", "w")
+            if f then
+                f:write(tostring(math.floor(max * pct / 100)))
+                f:close()
+            end
+        end
+    end
+end
+
 function M.sample()
     local b = base()
     if not b then return nil end
