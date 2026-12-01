@@ -1,20 +1,3 @@
--- _ffi_dir_exists: test -d por opendir, sin fork. Antes esto
--- era io.popen("test -d ...") y forkeaba /bin/sh por cada
--- palettes_dir() y cada candidato a theme.
-local _ffi = require("ffi")
-pcall(_ffi.cdef, [[
-    typedef struct lanetk_dir DIR;
-    DIR *opendir(const char *name);
-    int closedir(DIR *dirp);
-]])
-local function _ffi_dir_exists(p)
-    if not p or p == "" then return false end
-    local d = _ffi.C.opendir(p)
-    if d == nil then return false end
-    _ffi.C.closedir(d)
-    return true
-end
-
 -- theme.lua: carga una paleta y la expone como la tabla `theme`
 -- que consumen los tabs.
 --
@@ -22,7 +5,7 @@ end
 --   1. Env var LANETK_PALETTE
 --        - si es ruta absoluta, se usa tal cual
 --        - si es nombre (ej "nord"), busca en PALETTE_DIR/nord.lua
---   2. Archivo de config del usuario: ~/.config/lane/palette
+--   2. Archivo de config del usuario: ~/.config/lanetk/palette
 --        Una sola linea con el nombre de la paleta.
 --   3. Default: PALETTE_DIR/gruvbox-warm.lua
 --
@@ -47,7 +30,11 @@ local M = {}
 M._watchers = {}
 
 local function dir_exists(path)
-    return _ffi_dir_exists(path)
+    local p = io.popen("test -d '" .. path .. "' && echo yes 2>/dev/null")
+    if not p then return false end
+    local ok = p:read("*l") == "yes"
+    p:close()
+    return ok
 end
 
 local function file_exists(path)

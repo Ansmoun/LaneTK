@@ -127,17 +127,4 @@ function Text:_draw_text(cr, x, y)
     end
 end
 
--- Click support (paridad con Icon). El callback se invoca desde
--- ButtonPress, no desde ButtonRelease, para que el Window no lo
--- dispare doble (ver Icon:on_mouse_press).
-function Text:on_mouse_press(mx, my, button)
-    require("lib.log").info("click", "Text:on_mouse_press mx=%s my=%s b=%s cb=%s",
-        tostring(mx), tostring(my), tostring(button),
-        tostring(self._on_click ~= nil or (self.opts and self.opts.on_click ~= nil)))
-    local cb = self._on_click or self.opts.on_click
-    if button == 1 and cb then
-        cb(self)
-    end
-end
-
 return Text

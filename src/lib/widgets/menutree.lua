@@ -207,7 +207,7 @@ function MenuTree:_create_window()
 end
 
 -- Crea un nuevo nivel a la derecha del item con submenú.
-function MenuTree:_open_submenu(level_idx, item_idx)
+MenuTree:_open_submenu(level_idx, item_idx)
     local parent_level = self.levels[level_idx]
     if not parent_level then return end
     local item = parent_level.items[item_idx]

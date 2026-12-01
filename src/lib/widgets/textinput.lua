@@ -1,6 +1,5 @@
 -- TextInput: campo de texto editable minimalista.
--- Sin scroll horizontal. Cursor en posición actual y selección
--- programática (select_all): escribir o borrar la reemplaza.
+-- Sin scroll horizontal, sin selección. Cursor en posición actual.
 -- Recibe on_mouse_press para tomar foco y on_key para editar.
 
 local Area  = require("lib.area")
@@ -26,7 +25,6 @@ TextInput.__index = TextInput
 --   on_up          : function()  opcional, Up cuando tiene foco
 --   on_down        : function()  opcional, Down cuando tiene foco
 --   placeholder    : string opcional, texto visible cuando text == ""
---   color_selection : {r,g,b} opcional, fondo de la selección
 --   color_placeholder : {r,g,b} opcional, color del placeholder
 --   right_widget   : Area opcional, se dibuja anclado a la derecha
 --                    del input, dentro de su rect
@@ -66,12 +64,6 @@ function TextInput.new(opts)
     self._cursor_phase = 0
     self._cursor_timer = nil
 
-    -- Selección: byte indices en self.text. La selección cubre
-    -- text[sel_start+1 .. sel_end]. nil cuando no hay selección.
-    self.sel_start     = nil
-    self.sel_end       = nil
-    self.color_selection = opts.color_selection or { 0.25, 0.42, 0.65 }
-
     self.min_h = opts.min_height or 26
     self.min_w = opts.min_width or 100
     self.max_w = 10000
@@ -95,7 +87,6 @@ end
 function TextInput:set_text(t)
     self.text = t or ""
     self.cursor_pos = #self.text
-    self.sel_start, self.sel_end = nil, nil
     if self.opts.on_change then self.opts.on_change(self.text) end
     self:damage()
 end
@@ -149,47 +140,6 @@ function TextInput:set_focused(v)
     self:damage()
 end
 
-function TextInput:select_all()
-    if self.text == "" then return end
-    self.sel_start, self.sel_end = 0, #self.text
-    self.cursor_pos = #self.text
-    self:damage()
-end
-
-function TextInput:clear_selection()
-    if not self.sel_start and not self.sel_end then return end
-    self.sel_start, self.sel_end = nil, nil
-    self:damage()
-end
-
-function TextInput:_selection_range()
-    if not self.sel_start or not self.sel_end then return nil end
-    if self.sel_start >= self.sel_end then return nil end
-    return self.sel_start + 1, self.sel_end
-end
-
-function TextInput:_delete_selection()
-    local s, e = self:_selection_range()
-    if not s then return false end
-    self.text = self.text:sub(1, s - 1) .. self.text:sub(e + 1)
-    self.cursor_pos = s - 1
-    self.sel_start, self.sel_end = nil, nil
-    if self.opts.on_change then self.opts.on_change(self.text) end
-    self:damage()
-    return true
-end
-
--- Numero de chars UTF-8 fully before byte_pos (límite exclusivo).
-function TextInput:_char_count_before(byte_pos)
-    local i, bp = 0, 0
-    for c in self.text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-        if bp >= byte_pos then break end
-        bp = bp + #c
-        i = i + 1
-    end
-    return i
-end
-
 function TextInput:_display_text()
     if not self.mask then return self.text end
     -- Reemplaza cada codepoint por ●
@@ -225,7 +175,6 @@ end
 
 function TextInput:insert_char(ch)
     if ch == "" then return end
-    self:_delete_selection()
     local before = self.text:sub(1, self.cursor_pos)
     local after  = self.text:sub(self.cursor_pos + 1)
     self.text = before .. ch .. after
@@ -235,7 +184,6 @@ function TextInput:insert_char(ch)
 end
 
 function TextInput:backspace()
-    if self:_delete_selection() then return end
     if self.cursor_pos <= 0 then return end
     -- Encontrar el byte index del char anterior
     local before = self.text:sub(1, self.cursor_pos)
@@ -250,7 +198,6 @@ function TextInput:backspace()
 end
 
 function TextInput:delete()
-    if self:_delete_selection() then return end
     if self.cursor_pos >= #self.text then return end
     local after = self.text:sub(self.cursor_pos + 1)
     local _, ch_end = after:find("^[%z\1-\127\194-\244][\128-\191]*")
@@ -262,7 +209,6 @@ function TextInput:delete()
 end
 
 function TextInput:move_left()
-    self:clear_selection()
     if self.cursor_pos <= 0 then return end
     local before = self.text:sub(1, self.cursor_pos)
     local ch_start = before:match("()[%z\1-\127\194-\244][\128-\191]*$")
@@ -273,7 +219,6 @@ function TextInput:move_left()
 end
 
 function TextInput:move_right()
-    self:clear_selection()
     if self.cursor_pos >= #self.text then return end
     local after = self.text:sub(self.cursor_pos + 1)
     local _, ch_end = after:find("^[%z\1-\127\194-\244][\128-\191]*")
@@ -284,13 +229,11 @@ function TextInput:move_right()
 end
 
 function TextInput:move_home()
-    self:clear_selection()
     self.cursor_pos = 0
     self:damage()
 end
 
 function TextInput:move_end()
-    self:clear_selection()
     self.cursor_pos = #self.text
     self:damage()
 end
@@ -374,30 +317,6 @@ function TextInput:draw(cr)
     -- Texto con clip al rect del input. Sin clip, un texto más
     -- ancho que el widget (o un placeholder largo) desbordaba y
     -- se superponía con widgets vecinos.
-    local disp0 = self:_display_text()
-
-    -- Selección: rectángulo detrás del texto.
-    local sel_s, sel_e = self:_selection_range()
-    if sel_s then
-        local cs = self:_char_count_before(sel_s - 1)
-        local ce = self:_char_count_before(sel_e)
-        local before_s, before_e
-        if self.mask then
-            before_s = string.rep("\u{25CF}", cs)
-            before_e = string.rep("\u{25CF}", ce)
-        else
-            before_s = disp0:sub(1, self:_byte_index_of_char_index(cs))
-            before_e = disp0:sub(1, self:_byte_index_of_char_index(ce))
-        end
-        local xs = x + self.padding_x + pango.measure(before_s, self.font)
-        local xe = x + self.padding_x + pango.measure(before_e, self.font)
-        local sc = self.color_selection
-        cairo.set_rgb(cr, sc[1], sc[2], sc[3])
-        cairo.rectangle(cr, xs, y + 2, xe - xs, h - 4)
-        cairo.fill(cr)
-    end
-
-    -- Texto
     local disp = self:_display_text()
     local c = self.color_text
     if disp == "" and self.placeholder then
@@ -475,7 +394,6 @@ function TextInput:on_mouse_press(mx, my, button)
     end
 
     if button == 1 then
-        self:clear_selection()
         -- Pedir foco al window. Esto quita el foco de cualquier
         -- otro widget y lo pone aqui.
         if self.window and self.window.set_focus_widget then
