@@ -39,7 +39,7 @@ function App.new(opts)
     self.opts = opts
     self.srv = Server.new({ exit_on_empty = false })
     self.theme = theme.load()
-    anim.init(self.srv, { fps = 30, gate = (function() local ok, g = pcall(require, "animation"); return ok and g or nil end)() })
+    anim.init(self.srv, { fps = 30 })
 
     self.win = nil
     self.tab = nil

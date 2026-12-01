@@ -16,43 +16,19 @@ M.PALETTES = HOME .. "/.config/lane/palettes"
 --   1. <cwd>/palettes/ (lo que quiere un consumidor como LANE)
 --   2. $LANE_PALETTES_DIR
 --   3. ~/.config/lane/palettes
--- dir_exists via FFI opendir: cero forks. Antes usaba
--- `io.popen("test -d ...")` y cada palettes_dir() abría 1-3
--- procesos. En strace del launcher aparecieron 4 test -d por
--- boot; ahora son 0.
-local ffi = require("ffi")
-pcall(ffi.cdef, [[
-    typedef struct lanetk_dir DIR;
-    DIR *opendir(const char *name);
-    int closedir(DIR *dirp);
-]])
 local function dir_exists(p)
-    if not p or p == "" then return false end
-    local d = ffi.C.opendir(p)
-    if d == nil then return false end
-    ffi.C.closedir(d)
-    return true
+    local f = io.popen("test -d '" .. p .. "' && echo yes 2>/dev/null")
+    if not f then return false end
+    local ok = f:read("*l") == "yes"
+    f:close()
+    return ok
 end
 
--- Cache del resultado. palettes_dir no cambia durante la vida del
--- proceso. Si el usuario cambia LANE_PALETTES_DIR en caliente
--- (raro), reinicia la app.
-local _palettes_cache = nil
 local function palettes_dir()
-    if _palettes_cache then return _palettes_cache end
-    local out
-    if dir_exists("palettes") then
-        out = "palettes"
-    else
-        local env = os.getenv("LANE_PALETTES_DIR")
-        if env and dir_exists(env) then
-            out = env
-        else
-            out = M.PALETTES
-        end
-    end
-    _palettes_cache = out
-    return out
+    if dir_exists("palettes") then return "palettes" end
+    local env = os.getenv("LANE_PALETTES_DIR")
+    if env and dir_exists(env) then return env end
+    return M.PALETTES
 end
 
 -- Versión pública. Igual que la local, la exponemos porque
