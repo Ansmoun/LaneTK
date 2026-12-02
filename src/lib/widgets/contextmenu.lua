@@ -18,6 +18,11 @@
 --           { label = "Geany", on_click = function() ... end },
 --       }},
 --   })
+--
+-- Items con header = true son encabezados de seccion: se dibujan
+-- en color muted, en mayusculas, y no son seleccionables ni
+-- reciben hover. Sirven para que un menu largo se lea como panel
+-- independiente con secciones, no como lista plana.
 
 local Window = require("lib.window")
 local cairo  = require("lib.cairo")
@@ -301,6 +306,17 @@ function ContextMenu:_draw(cr, w, h)
                 w - self.st_pad_x * 2, 1)
             cairo.fill(cr)
             y = y + 1
+        elseif it.header then
+            -- Encabezado de seccion: muted, mayusculas, pegado
+            -- arriba de su bloque. Nunca es interactivo.
+            local hr, hg, hb = self.c_muted[1],
+                self.c_muted[2], self.c_muted[3]
+            local _, th = pango.measure(it.label, self.st_font)
+            local ty = y + (self.st_item_h - th) / 2
+            pango.draw_text(cr, self.st_pad_x, ty,
+                tostring(it.label):upper(), self.st_font,
+                { r = hr, g = hg, b = hb })
+            y = y + self.st_item_h
         else
             local is_hover = (self.hover_idx == i)
             local is_enabled = it.enabled ~= false
@@ -345,10 +361,12 @@ function ContextMenu:_index_at(my)
     for i, it in ipairs(self.items) do
         if it.sep then
             y = y + 1
-        else
+        elseif not it.header then
             if my >= y and my < y + self.st_item_h then
                 return i
             end
+            y = y + self.st_item_h
+        else
             y = y + self.st_item_h
         end
     end
@@ -502,7 +520,7 @@ function ContextMenu:_on_mouse_move(mx, my)
 
         local new_hover = self:_index_at(my)
         local it = new_hover and self.items[new_hover]
-        if it and it.sep then new_hover = nil; it = nil end
+        if it and (it.sep or it.header) then new_hover = nil; it = nil end
         if it and it.enabled == false then new_hover = nil; it = nil end
 
         if new_hover ~= self.hover_idx then
