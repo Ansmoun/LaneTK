@@ -26,6 +26,8 @@ ScrollView.__index = ScrollView
 --                     hasta (width, y + row_h).
 --   on_click        : function(item, idx)
 --   on_right_click  : function(item, idx)
+--   on_blank_click  : function() — click izquierdo en zona vacia
+--                     (debajo del ultimo item). Opcional.
 --   bg_color        : "#hex" fondo (default transparente)
 --   items           : lista inicial (opcional)
 function ScrollView.new(opts)
@@ -36,6 +38,7 @@ function ScrollView.new(opts)
     self.draw_row       = opts.draw_row
     self.on_click       = opts.on_click
     self.on_right_click = opts.on_right_click
+    self.on_blank_click = opts.on_blank_click
     self.bg_color       = opts.bg_color
     -- Modo widget: en vez de items+draw_row, se le pasa un widget
     -- (Group) que se desplaza como un bloque. content_h declara su
@@ -444,7 +447,14 @@ function ScrollView:on_mouse_press(mx, my, button)
 
     local idx = math.floor((my + self.offset) / self.row_height) + 1
     local item = self.items[idx]
-    if not item then return end
+    if not item then
+        -- Zona vacia del listado: el click izquierdo puede
+        -- deseleccionar (el consumidor decide via on_blank_click).
+        if button == 1 and self.on_blank_click then
+            self.on_blank_click()
+        end
+        return
+    end
     if button == 1 and self.on_click then
         self.on_click(item, idx)
     elseif button == 3 and self.on_right_click then
