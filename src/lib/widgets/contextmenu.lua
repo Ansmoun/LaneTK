@@ -74,6 +74,23 @@ function ContextMenu:show(x, y, items, opts)
     self.on_close_cb = opts.on_close
     self._is_submenu = opts.no_grab and true or false
     self._anchor_rect = opts.anchor_rect
+
+    -- Estilo opcional por consumidor (fuente, alturas, colores).
+    -- Defaults = constantes del modulo + theme, asi los
+    -- consumidores existentes no cambian. Los consumidores con
+    -- identidad visual propia (p.ej. laneter deriva la paleta del
+    -- terminal) la pasan aqui.
+    local T = self.theme
+    self.st_font   = opts.font   or FONT
+    self.st_item_h = opts.item_h or ITEM_H
+    self.st_pad_x  = opts.pad_x  or PAD_X
+    self.st_pad_y  = opts.pad_y  or PAD_Y
+    self.st_min_w  = opts.min_w  or MIN_W
+    self.c_bg        = opts.bg        or T.bg_card_rgb
+    self.c_fg        = opts.fg        or T.fg_rgb
+    self.c_muted     = opts.muted     or T.muted_rgb
+    self.c_accent    = opts.accent    or T.accent_rgb
+    self.c_separator = opts.separator or T.separator_rgb
     self._pending_close  = false
     self._pending_action = nil
     -- hover_out_ms: timeout para cerrar el menú cuando el cursor
@@ -90,20 +107,18 @@ function ContextMenu:show(x, y, items, opts)
     -- nueva fila, en vez de obligar al usuario a un tercer click.
     self._on_click_outside = opts.on_click_outside
 
-    local T = self.theme
-
     local max_w = 0
     for _, it in ipairs(self.items) do
         if it.label then
-            local w = pango.measure(it.label, FONT)
+            local w = pango.measure(it.label, self.st_font)
             if w > max_w then max_w = w end
         end
     end
-    local w = math.max(MIN_W, max_w + PAD_X * 2 + 20)
+    local w = math.max(self.st_min_w, max_w + self.st_pad_x * 2 + 20)
 
-    local h = PAD_Y * 2
+    local h = self.st_pad_y * 2
     for _, it in ipairs(self.items) do
-        if it.sep then h = h + 1 else h = h + ITEM_H end
+        if it.sep then h = h + 1 else h = h + self.st_item_h end
     end
 
     local px, py = math.floor(x), math.floor(y)
@@ -232,11 +247,24 @@ function ContextMenu:_open_submenu_for(idx, item_global_y)
     if not it or not it.submenu then return end
 
     local gx = self.win.x + self.win.width - 2
-    local gy = item_global_y - PAD_Y
+    local gy = item_global_y - self.st_pad_y
     if gy < 4 then gy = 4 end
 
     local cm = M.new(self.srv, self.parent_win, self.theme)
-    cm:show(gx, gy, it.submenu, { no_grab = true })
+    -- El submenu hereda el estilo del padre para verse consistente.
+    cm:show(gx, gy, it.submenu, {
+        no_grab    = true,
+        font       = self.st_font,
+        item_h     = self.st_item_h,
+        pad_x      = self.st_pad_x,
+        pad_y      = self.st_pad_y,
+        min_w      = self.st_min_w,
+        bg         = self.c_bg,
+        fg         = self.c_fg,
+        muted      = self.c_muted,
+        accent     = self.c_accent,
+        separator  = self.c_separator,
+    })
     self._submenu_cm = cm
     self._submenu_idx = idx
 end
@@ -254,23 +282,23 @@ end
 -- ============================================================
 
 function ContextMenu:_draw(cr, w, h)
-    local T = self.theme
-
-    local br, bg, bb = T.bg_card_rgb[1], T.bg_card_rgb[2], T.bg_card_rgb[3]
+    local br, bg, bb = self.c_bg[1], self.c_bg[2], self.c_bg[3]
     cairo.set_rgb(cr, br, bg, bb)
     cairo.paint(cr)
 
-    local sr, sg, sb = T.separator_rgb[1], T.separator_rgb[2], T.separator_rgb[3]
+    local sr, sg, sb = self.c_separator[1],
+        self.c_separator[2], self.c_separator[3]
     cairo.set_rgb(cr, sr, sg, sb)
     cairo.set_line_width(cr, 1)
     cairo.rectangle(cr, 0.5, 0.5, w - 1, h - 1)
     cairo.stroke(cr)
 
-    local y = PAD_Y
+    local y = self.st_pad_y
     for i, it in ipairs(self.items) do
         if it.sep then
             cairo.set_rgb(cr, sr, sg, sb)
-            cairo.rectangle(cr, PAD_X, y, w - PAD_X * 2, 1)
+            cairo.rectangle(cr, self.st_pad_x, y,
+                w - self.st_pad_x * 2, 1)
             cairo.fill(cr)
             y = y + 1
         else
@@ -278,50 +306,50 @@ function ContextMenu:_draw(cr, w, h)
             local is_enabled = it.enabled ~= false
 
             if is_hover and is_enabled then
-                local ar, ag, ab = T.accent_rgb[1],
-                    T.accent_rgb[2], T.accent_rgb[3]
+                local ar, ag, ab = self.c_accent[1],
+                    self.c_accent[2], self.c_accent[3]
                 cairo.set_rgba(cr, ar, ag, ab, 0.25)
-                cairo.rectangle(cr, 4, y, w - 8, ITEM_H)
+                cairo.rectangle(cr, 4, y, w - 8, self.st_item_h)
                 cairo.fill(cr)
             end
 
             local color
             if not is_enabled then
-                color = T.muted_rgb
+                color = self.c_muted
             elseif it.color then
                 color = it.color
             else
-                color = T.fg_rgb
+                color = self.c_fg
             end
             local tr, tg, tb = color[1], color[2], color[3]
-            local _, th = pango.measure(it.label, FONT)
-            local ty = y + (ITEM_H - th) / 2
-            pango.draw_text(cr, PAD_X, ty, it.label, FONT,
-                { r = tr, g = tg, b = tb })
+            local _, th = pango.measure(it.label, self.st_font)
+            local ty = y + (self.st_item_h - th) / 2
+            pango.draw_text(cr, self.st_pad_x, ty, it.label,
+                self.st_font, { r = tr, g = tg, b = tb })
 
             if it.submenu then
-                local chev_w = pango.measure(CHEVRON, FONT)
-                local cx = w - PAD_X / 2 - chev_w
-                local cc = is_hover and T.accent_rgb or T.muted_rgb
-                pango.draw_text(cr, cx, ty, CHEVRON, FONT,
+                local chev_w = pango.measure(CHEVRON, self.st_font)
+                local cx = w - self.st_pad_x / 2 - chev_w
+                local cc = is_hover and self.c_accent or self.c_muted
+                pango.draw_text(cr, cx, ty, CHEVRON, self.st_font,
                     { r = cc[1], g = cc[2], b = cc[3] })
             end
 
-            y = y + ITEM_H
+            y = y + self.st_item_h
         end
     end
 end
 
 function ContextMenu:_index_at(my)
-    local y = PAD_Y
+    local y = self.st_pad_y
     for i, it in ipairs(self.items) do
         if it.sep then
             y = y + 1
         else
-            if my >= y and my < y + ITEM_H then
+            if my >= y and my < y + self.st_item_h then
                 return i
             end
-            y = y + ITEM_H
+            y = y + self.st_item_h
         end
     end
     return nil
@@ -329,12 +357,12 @@ end
 
 function ContextMenu:_item_global_y(idx)
     if not self.win then return 0 end
-    local y = PAD_Y
+    local y = self.st_pad_y
     for i, it in ipairs(self.items) do
         if i == idx then
             return self.win.y + y
         end
-        if it.sep then y = y + 1 else y = y + ITEM_H end
+        if it.sep then y = y + 1 else y = y + self.st_item_h end
     end
     return self.win.y + y
 end
