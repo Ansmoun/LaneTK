@@ -1,48 +1,50 @@
 # PENDIENTES — LaneTK — lista BRAVO
 
-> Actualizada: 2026-12-12 · Origen: cuartel (`Ansmoun/Central-`) · La mantiene el COORD
-> Fuentes: `ROADMAP.md` (Fases 1–5), `AGENTS.md` (entorno y reglas del repo)
+> Actualizada: 2026-12-12 (rev. 2, prioridades del admin) · Origen: cuartel
+> (`Ansmoun/Central-`) · La mantiene el COORD
+> Fuentes: `ROADMAP.md` (Fases 1–5), `AGENTS.md`, orden del administrador de
+> 2026-12-12
 
 **Cómo usar esta lista**: mapa de pendientes del toolkit dividido por rol.
 Asignación TENTATIVA — la fija el COORD en cada `ORDEN-BRAVO-<fecha>.md`.
 Antes de empezar:
 1. Órdenes universales: <https://github.com/Ansmoun/Central-/blob/main/ordenes/universales/ORDEN-UNIVERSAL.md>
 2. Normas de este repo: <https://github.com/Ansmoun/Central-/blob/main/ordenes/LaneTK/NORMAS.md>
-3. `AGENTS.md` (build, sandbox Xvfb, convenciones) y `ROADMAP.md` completo
+3. Comunicación ALFA↔BRAVO: `Central-/PROTOCOLO.md` §9 (issues `para-ALFA:` /
+   `para-BRAVO:`, canal del día, sincronización solo en fronteras de unidad)
 
 ## Dependencia dura
 
-Casi todo BRAVO depende de que ALFA tenga `lib.config` y el schema de Fase 1:
-no hacer trabajo de tema sobre la configuración cableada a mano.
+BRAVO necesita la base de ALFA (`lib.config`, estabilidad, foco resuelto):
+no construir apps nuevas sobre un toolkit inestable.
 
-## Pendientes BRAVO
+## Pendientes BRAVO (lista del admin)
 
-### Fase 2 — Tema y estética de la barra
+### Widgets flotantes y dinámicos (Fase 3 del ROADMAP)
 
-- [ ] Sistema de **tokens de tema** en vez de colores sueltos: `accent`, `bg`,
-      `fg`, `surface`, `border`, `radius`, `spacing`, `opacity`, sombra.
-- [ ] **Presets de tema** (oscuro actual, claro, y 2–3 alternativos)
-      seleccionables desde lane-control, sin tocar código.
-- [ ] Barra modular con plantillas declarativas: posición, grosor, gap, margen,
-      separadores, esquinas redondeadas, transparencia (ARGB visual + XShape,
-      ya existe xshape_anim).
-- [ ] Módulos de barra de calidad: taskbar con iconos, workspace pills, bandeja
-      de notificaciones, popups de volumen/brillo/calendario.
+- [ ] Construir sobre `popover.lua`, `textpopup.lua`, `tabstrip.lua` (no de cero)
+- [ ] Daemon de notificaciones (spec XDG) con burbujas flotantes
+- [ ] Tooltips y menús contextuales con sombra y animación
+- [ ] Galería documentada en `api.md`
 
-### Fase 3 — Widgets flotantes
+### App de configuración estilo Windows 11
 
-- [ ] Construir sobre lo que ya existe (`popover.lua`, `textpopup.lua`,
-      `tabstrip.lua`), no empezar de cero.
-- [ ] **Daemon de notificaciones** (spec XDG Notifications) con burbujas
-      flotantes — el mayor impacto visual por esfuerzo.
-- [ ] Tooltips y menús contextuales con sombra y animación (anim.lua ya existe).
-- [ ] Galería de widgets flotantes reutilizables documentada en `api.md`.
+- [ ] lane-control rediseñado inspirado en Windows 11: navegación lateral por
+      secciones, tarjetas, toggles/sliders/color pickers reales, sin un solo
+      `os.execute`; renderiza el schema de `lib.config`
 
-### Fase 5 — Personalización sin programar
+### Apps nuevas del entorno (sobre LaneTK)
 
-- [ ] **DSL declarativo para módulos de barra** (estilo waybar/eww): el usuario
-      define qué módulos, en qué orden y con qué formato sin escribir Lua.
-- [ ] Hot-reload total: cambiar config → la barra/escritorio se reconfigura en vivo.
+- [ ] **Reproductor de música** (app del entorno): diseño data-driven, con
+      decisión de backend acordada con el COORD antes de implementar
+- [ ] **Editor de texto básico** (app del entorno): abrir/guardar, búsqueda,
+      resaltado mínimo; sobre Server/Window de LaneTK
+
+### Temas
+
+- [ ] Sistema de tokens de tema (accent, bg, fg, surface, border, radius...)
+      y presets; base para los temas de Lefty y del resto del entorno
+- [ ] Temas para Lefty (coordinar con la lista BRAVO de Lefty)
 
 ## Regla de reloj
 
