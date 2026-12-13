@@ -555,6 +555,7 @@ function Window:draw()
     if self._needs_relayout then
         self._needs_relayout = false
         self:_relayout()
+        self._stat_relayouts = (self._stat_relayouts or 0) + 1
         self.force_redraw = true
         self.damage_list = {}
     end
@@ -591,6 +592,9 @@ function Window:draw()
     -- del damage conservan sus pixeles del frame anterior (que son
     -- correctos porque no cambiaron).
     local full = self.force_redraw
+    if full then
+        self._stat_full_draws = (self._stat_full_draws or 0) + 1
+    end
 
     self._in_draw = true
 

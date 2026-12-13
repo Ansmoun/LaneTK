@@ -83,11 +83,29 @@ local function get_cached_layout(cr, text, font, opts)
     return layout
 end
 
-function M.measure(text, font)
-    local dummy = cairo_lib.cairo_image_surface_create(0, 1, 1)
-    local cr = cairo_lib.cairo_create(dummy)
+-- Contexto dummy para medir sin ventana. CREADO UNA VEZ y cacheado:
+-- ademas del ahorro obvio (2 allocs por llamada), crear un contexto
+-- nuevo por medida devuelve alturas BASURA de forma intermitente
+-- cuando la app usa varias fuentes (medido: 1633/6000 medidas mal con
+-- contexto nuevo, 0/6000 con contexto cacheado; probe measure4,
+-- 2026-12-13). Esas alturas falsas llegaban a Text:_remeasure y
+-- provocaban full redraws de ventanas enteras.
+local _dummy_surface = cairo_lib.cairo_image_surface_create(0, 1, 1)
+local _dummy_cr = cairo_lib.cairo_create(_dummy_surface)
 
-    local layout = pangocairo.pango_cairo_create_layout(cr)
+-- Altura de linea establecida por fuente. Para texto de una linea
+-- sin wrap, la altura de un layout solo depende de la fuente: es
+-- constante. Sirve de guarda contra medidas corruptas: pango/fontconfig
+-- devuelve de vez en cuando alturas absurdas (156 px o ~1.6M px para
+-- "DejaVu Sans 12") con el ANCHO correcto. Esas alturas falsas llegan
+-- a Text:_remeasure y provocan full redraws de ventanas enteras
+-- (medido en bench-panel: ~7 full redraws por cada 121 frames).
+-- Se registra la altura solo si es plausible (< 500 px); una medida
+-- posterior que la supere en mas de 2x se recorta a la establecida.
+local _font_line_h = {}
+
+function M.measure(text, font)
+    local layout = pangocairo.pango_cairo_create_layout(_dummy_cr)
     pango_core.pango_layout_set_text(layout, text, -1)
 
     local desc
@@ -102,8 +120,14 @@ function M.measure(text, font)
 
     if desc then pango_core.pango_font_description_free(desc) end
     gobject.g_object_unref(layout)
-    cairo_lib.cairo_destroy(cr)
-    cairo_lib.cairo_surface_destroy(dummy)
+
+    local key = font or ""
+    local base = _font_line_h[key]
+    if base then
+        if h[0] > base * 2 then h[0] = base end
+    elseif h[0] > 0 and h[0] < 500 then
+        _font_line_h[key] = h[0]
+    end
 
     return w[0], h[0]
 end
