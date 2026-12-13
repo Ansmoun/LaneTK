@@ -137,6 +137,28 @@ spec("surface: presupuesto evicta entradas viejas", function()
     assert(s.bytes <= s.budget, "bytes bajo presupuesto: " .. s.bytes)
 end)
 
+-- Regresión de la fuga medida (375 MB en 120 decodes): _free_value
+-- llamaba a una función inexistente dentro de un pcall y NINGUNA
+-- surface evictada se destruía. Con refcount determinista: si el LRU
+-- destruyó su referencia, la nuestra es la única que queda.
+pcall(function()
+    ffi.cdef[[
+        cairo_surface_t *cairo_surface_reference(cairo_surface_t *surface);
+        int cairo_surface_get_reference_count(cairo_surface_t *surface);
+    ]]
+end)
+spec("regresión: la evicción del LRU destruye la surface", function()
+    local lru = images.lru_new(12 * 1024)  -- el fixture es 64x32: 8 KB por entrada
+    local s1 = images.surface(png_path, 64, 64, { lru = lru })
+    assert(s1, "decodifica")
+    cairo.cairo_surface_reference(s1)
+    eq(cairo.cairo_surface_get_reference_count(s1), 2, "LRU + sonda")
+    images.surface(png_path, 63, 63, { lru = lru })
+    assert(lru:stats().evictions >= 1, "hubo evicción")
+    eq(cairo.cairo_surface_get_reference_count(s1), 1, "el LRU destruyó su referencia")
+    cairo.cairo_surface_destroy(s1)
+end)
+
 spec("decode: error claro con archivo inexistente", function()
     local surf, err = images.decode("/tmp/no-existe-abc123.png")
     eq(surf, nil)
@@ -150,8 +172,15 @@ local function skip(name, why)
 end
 
 spec("svg: decodifica si hay libresvg", function()
-    local ok_svg = pcall(require, "lib.svg")
-    if not ok_svg then
+    -- La sonda es un decode real, no pcall(require): un stub de
+    -- libresvg que carga pero no parsea (error 101) debe contar como
+    -- no disponible, no como fallo del spec.
+    local ok_svg, svg = pcall(require, "lib.svg")
+    local probe = TMP .. "/images_spec_probe.svg"
+    local pf = io.open(probe, "w")
+    pf:write('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>')
+    pf:close()
+    if not ok_svg or not images.decode_scaled(probe, 4, 4) then
         skip("svg", "libresvg no disponible en este entorno; API PNG/gdk verificada")
         return
     end

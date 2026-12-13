@@ -113,6 +113,20 @@ end
 local LRU = {}
 LRU.__index = LRU
 
+-- El LRU guarda cairo surfaces (cdata sin __gc): si no se destruyen
+-- al salir de la cache, la memoria no vuelve NUNCA (fuga medida:
+-- ~12.6 MB por foto de display x2). _free_value destruye si lo es.
+-- lib.cairo expone destroy_surface, no cairo_surface_destroy: una
+-- version anterior de _free_value llamaba a nil dentro de un pcall y
+-- la fuga era total (~2.9 MB por eviccion, 375 MB en 120 decodes).
+-- Destruir con el ffi.load local de este modulo: sin pasarela, sin
+-- pcall que trague el fallo.
+local function _free_value(v)
+    if type(v) == "cdata" then
+        cairo.cairo_surface_destroy(v)
+    end
+end
+
 function M.lru_new(budget_bytes)
     return setmetatable({
         budget = budget_bytes or (48 * 1024 * 1024),
@@ -155,6 +169,7 @@ function LRU:put(key, value, bytes)
     local old = self.map[key]
     if old then
         self.used = self.used - old.bytes
+        _free_value(old.value)
         for i, k in ipairs(self.order) do
             if k == key then table.remove(self.order, i) break end
         end
@@ -168,6 +183,7 @@ function LRU:put(key, value, bytes)
         local e = self.map[oldest]
         if e then
             self.used = self.used - e.bytes
+            _free_value(e.value)
             self.map[oldest] = nil
             self.evictions = self.evictions + 1
         end
@@ -183,6 +199,7 @@ function LRU:remove(key)
     for i, k in ipairs(self.order) do
         if k == key then table.remove(self.order, i) break end
     end
+    _free_value(e.value)
     return e.value
 end
 
@@ -216,7 +233,10 @@ function M.configure(opts)
 end
 
 function M.stats() return default_lru:stats() end
-function M.clear() default_lru = M.lru_new(default_lru.budget) end
+function M.clear()
+    for _, e in pairs(default_lru.map) do _free_value(e.value) end
+    default_lru = M.lru_new(default_lru.budget)
+end
 
 -- ── API de imágenes ──────────────────────────────────────────────
 
