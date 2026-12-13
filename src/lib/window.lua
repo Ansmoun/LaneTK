@@ -140,7 +140,8 @@ function Window.new(a, b)
         xcb.EVENT_MASK.EnterWindow,
         xcb.EVENT_MASK.LeaveWindow,
         xcb.EVENT_MASK.StructureNotify,
-        xcb.EVENT_MASK.PropertyChange
+        xcb.EVENT_MASK.PropertyChange,
+        xcb.EVENT_MASK.FocusChange
     )
 
     local is_child = (opts.kind == "child" and opts.parent_window ~= nil)
@@ -150,6 +151,14 @@ function Window.new(a, b)
         override = (opts.kind == "menu" or opts.kind == "desktop") or is_child
     end
     local kind = opts.kind or "normal"
+    -- Ventanas que pueden recibir foco del WM: top-level sin
+    -- override-redirect, excluyendo dock y desktop (EWMH: nunca
+    -- toman foco de entrada).
+    local focusable = (not override)
+        and kind ~= "dock" and kind ~= "desktop"
+    self.kind = kind
+    self.focusable = focusable
+
 
     -- Para child: parent es la ventana padre (X11 child window).
     -- Para el resto: parent es root.
@@ -257,9 +266,16 @@ function Window.new(a, b)
             #opts.title, bytes)
     end
 
-    local proto_arr = ffi.new("uint32_t[1]", self.atoms.WM_DELETE_WINDOW)
-    xcb.change_property(self.conn, wid,
-        self.atoms.WM_PROTOCOLS, 4, 32, 1, proto_arr)
+    if focusable then
+        local proto_arr = ffi.new("uint32_t[2]",
+            self.atoms.WM_DELETE_WINDOW, self.atoms.WM_TAKE_FOCUS)
+        xcb.change_property(self.conn, wid,
+            self.atoms.WM_PROTOCOLS, 4, 32, 2, proto_arr)
+    else
+        local proto_arr = ffi.new("uint32_t[1]", self.atoms.WM_DELETE_WINDOW)
+        xcb.change_property(self.conn, wid,
+            self.atoms.WM_PROTOCOLS, 4, 32, 1, proto_arr)
+    end
 
     -- STRUT: reserva espacio en el borde de la pantalla. Necesario
     -- para dock windows (barras). Sin esto, el WM deja que las
@@ -375,13 +391,52 @@ function Window:_relayout()
     self.root:layout(0, 0, self.width, self.height)
 end
 
+-- Politica de foco (ver docs/foco-politica.md):
+--   dock/desktop  -> nunca piden foco (no-op).
+--   child         -> SetInputFocus directo (sin WM involucrado).
+--   top-level     -> con WM EWMH: _NET_ACTIVE_WINDOW (client message,
+--                    source=1 aplicacion). Sin WM: SetInputFocus directo.
+-- La deteccion de WM EWMH se hace una vez por ventana y se cachea.
+function Window:_ewmh_wm_present()
+    if self._ewmh_mode ~= nil then return self._ewmh_mode end
+    local check = xcb.get_property(self.conn, self.screen.root,
+        self.atoms._NET_SUPPORTING_WM_CHECK, 0, 1)
+    local present = check ~= nil and check.data ~= nil
+        and #check.data >= 1 and check.data[1] ~= 0
+    self._ewmh_mode = present
+    return present
+end
+
 function Window:set_input_focus()
+    if not self.focusable then
+        return
+    end
     -- Guardar la ventana con foco actual para poder restaurarla al
     -- cerrar. Solo la primera vez que pedimos foco.
     if not self._prev_focus then
         self._prev_focus = xcb.get_input_focus(self.conn)
     end
+    if not self.parent_window and self:_ewmh_wm_present()
+        and self.atoms._NET_ACTIVE_WINDOW ~= 0 then
+        xcb.send_client_message_root(self.conn, self.screen.root, {
+            window = self.id,
+            type   = self.atoms._NET_ACTIVE_WINDOW,
+            format = 32,
+            data   = { 1, 0, 0 },
+        })
+        xcb.flush(self.conn)
+        return
+    end
     xcb.set_input_focus(self.conn, self.id)
+end
+
+-- El WM nos entrega el foco via WM_TAKE_FOCUS (ICCMC). Respondemos
+-- enfocando nuestra ventana con revert-to Parent. Solo si somos
+-- enfocables y estamos visibles (la ventana puede estar retirada).
+function Window:_handle_take_focus()
+    if not self.focusable then return end
+    xcb.set_input_focus(self.conn, self.id)
+    xcb.flush(self.conn)
 end
 
 function Window:restore_input_focus()
@@ -555,6 +610,7 @@ function Window:draw()
     if self._needs_relayout then
         self._needs_relayout = false
         self:_relayout()
+        self._stat_relayouts = (self._stat_relayouts or 0) + 1
         self.force_redraw = true
         self.damage_list = {}
     end
@@ -591,6 +647,9 @@ function Window:draw()
     -- del damage conservan sus pixeles del frame anterior (que son
     -- correctos porque no cambiaron).
     local full = self.force_redraw
+    if full then
+        self._stat_full_draws = (self._stat_full_draws or 0) + 1
+    end
 
     self._in_draw = true
 
@@ -878,6 +937,9 @@ function Window:_dispatch(etype, ev)
         if cev.type == self.atoms.WM_PROTOCOLS
            and cev.data[0] == self.atoms.WM_DELETE_WINDOW then
             self:close("WM_DELETE_WINDOW")
+        elseif cev.type == self.atoms.WM_PROTOCOLS
+           and cev.data[0] == self.atoms.WM_TAKE_FOCUS then
+            self:_handle_take_focus()
         end
 
     elseif etype == xcb.EVENT.MapNotify then

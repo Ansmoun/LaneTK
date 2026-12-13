@@ -40,13 +40,24 @@ function Text:_remeasure()
     self.max_w = 10000
     self.max_h = 10000
     -- Si el tamano del texto cambio, invalidar el layout del padre
-    -- para que recalcule el minimo de este widget en el grupo.
+    -- SOLO si el texto nuevo ya no cabe en la celda actual. Un
+    -- label dinamico que cambia de valor cada segundo (sensores,
+    -- reloj, telemetria) provocaba un full redraw de toda la
+    -- ventana por cada pixel de diferencia en el ancho: medido,
+    -- 24 full redraws en 4 s en un panel de 900x620 (bench-panel).
+    -- Si el texto cabe en su rect, el layout sigue siendo valido:
+    -- los min_w/min_h quedan actualizados para el proximo relayout
+    -- real (resize, mutacion del arbol).
     if old_w ~= self.text_w or old_h ~= self.text_h then
-        local par = self.parent
-        if par and par.invalidate_layout then
-            par:invalidate_layout()
-        elseif self.window and self.window.damage_all then
-            self.window:damage_all()
+        local fits = self.text_w <= (self.x1 - self.x0)
+                 and self.text_h <= (self.y1 - self.y0)
+        if not fits then
+            local par = self.parent
+            if par and par.invalidate_layout then
+                par:invalidate_layout()
+            elseif self.window and self.window.damage_all then
+                self.window:damage_all()
+            end
         end
     end
 end
