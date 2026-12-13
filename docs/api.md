@@ -118,6 +118,9 @@
 - [`Gallery`](#gallery)
 - [`ContextMenu`](#contextmenu)
 - [`Tooltip`](#tooltip)
+- [`Popover`](#popover)
+- [`TextPopup`](#textpopup)
+- [`Tabstrip`](#tabstrip)
 
 ### [3.5 Visualización](#35-visualización)
 - [`Text`](#text)
@@ -1510,6 +1513,93 @@ Tooltip.attach(srv, mi_boton, T, { text = "Guardar (Ctrl+S)" })
 -- manual, junto al cursor, con auto-cierre:
 local tip = Tooltip.show(srv, T, { text = "Copiado", timeout_ms = 2000 })
 ```
+
+### `Popover`
+
+Ventana flotante ligera anclada a una posición de pantalla. Cierra con click fuera, `Esc` o `close()`. Es la base de los paneles emergentes (barra, launcher).
+
+**Constructor** (`Popover.show(srv, opts)` crea y muestra en un paso; `Popover.new(srv, opts)` devuelve el handle sin mostrar).
+
+| Campo | Descripción |
+|---|---|
+| `theme` | Paleta activa (tokens de `theme.load()`). |
+| `x`, `y` | Esquina superior-izquierda deseada, en coordenadas absolutas. |
+| `width`, `height` | Tamaño del popover. |
+| `anchor` | `"top"` o `"bottom"`: ajuste del anclaje si no cabe en pantalla. |
+| `build` | `function(cw, ch)` que devuelve el widget raíz del contenido. |
+| `on_close` | Callback de cierre (opcional). |
+
+**Métodos**
+
+| Método | Parámetros |
+|---|---|
+| `popover:show()` | Mapea la ventana. |
+| `popover:close()` | Cierra la ventana. |
+
+La máscara Bounding es un rectángulo redondeado aproximado con runs verticales (radio configurable en el módulo).
+
+```lua
+local Popover = require("lib.widgets.popover")
+local W = require("lib.widgets")
+
+Popover.show(srv, {
+    theme = T,
+    x = 120, y = 40, width = 260, height = 200,
+    anchor = "bottom",
+    build = function(cw, ch)
+        return W.Group.new { orientation = "vertical", children = { ... } }
+    end,
+    on_close = function() end,
+})
+```
+
+### `TextPopup`
+
+Ventana flotante one-shot con título, KV de metadata y cuerpo de texto scrolleable (una fila por línea, truncado al ancho; líneas largas pre-envueltas por greedy con `pango.measure`). Cierra con `Esc`, click fuera o el botón `×` del header.
+
+**Constructor** (`TextPopup.show(srv, parent_win, theme, opts)`).
+
+| Campo | Descripción |
+|---|---|
+| `title` | Título del header. |
+| `width`, `height` | Tamaño del popup. |
+| `meta` | Lista de pares `{ { "clave", "valor" }, ... }` para el KV superior. |
+| `body` | Texto del cuerpo (alternativa a `content`). |
+| `content` | Widget raíz alternativo al `body` (con scroll propio). |
+| `anchor_rect` | `{x, y, w, h}`: posición exacta; ignora `parent_win`. |
+| `actions` | `{ { label = ..., on_click = ... }, ... }` botones junto al `×`. |
+
+```lua
+W.TextPopup.show(srv, parent_win, T, {
+    title = "AndroidRuntime",
+    width = 640, height = 480,
+    meta = { { "Nivel", "E" }, { "PID", "12345" } },
+    body = "FATAL EXCEPTION: main\n\tat Foo.bar(Foo.java:42)...",
+})
+```
+
+### `Tabstrip`
+
+Barra horizontal de pestañas con scroll por rueda, botón de cierre por pestaña y `+` móvil (estilo navegador). Fusiona las copias previas de laneter y lane-files; ambos consumen este widget único (lane-files pasa `bar_h = 30, pad_x = 12`). No confundir con `lib.widgets.tabsbar` (icon+text compacto), que es otro widget y coexisten.
+
+**Constructor** (`Tabstrip.new(theme, callbacks, opts)`).
+
+| Campo | Descripción |
+|---|---|
+| `theme` | Paleta activa. |
+| `callbacks.on_select(id)` | Selección de pestaña. |
+| `callbacks.on_close(id)` | Cierre de pestaña. |
+| `callbacks.on_new()` | Botón `+`. |
+| `opts.bar_h`, `opts.pad_x`, `opts.gap` | Geometría de la barra. |
+| `opts.close_size`, `opts.plus_w` | Tamaños de los controles. |
+| `opts.wheel_step`, `opts.font`, `opts.max_name_chars` | Scroll y texto. |
+
+**Métodos**
+
+| Método | Parámetros |
+|---|---|
+| `tabstrip:set_tabs(list, active_id)` | `list = { { id = ..., name = ... }, ... }`. |
+| `tabstrip:set_window(win)` | Ventana donde vive (para damage). |
 
 ---
 
