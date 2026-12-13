@@ -202,6 +202,11 @@ function TabsBar.new(theme, callbacks, opts)
     self.font           = opts.font           or "DejaVu Sans 10"
     self.max_name_chars = opts.max_name_chars or 22
 
+    -- auto_hide: con 0 o 1 tabs la barra no ocupa espacio ni
+    -- recibe hits. La barra aparece al crear la segunda pestaña
+    -- y desaparece al volver a una sola (estilo laneter).
+    self.auto_hide = opts.auto_hide or false
+
     self.min_h, self.max_h = self.bar_h, self.bar_h
     self.min_w, self.max_w = 60, 10000
 
@@ -319,9 +324,15 @@ function TabsBar:_hit_new(mx)
     return mx >= bx and mx < bx + self.plus_w
 end
 
+function TabsBar:is_visible()
+    if not self.auto_hide then return true end
+    return #self.tabs > 1
+end
+
 function TabsBar:askMinMax(minw, minh, maxw, maxh)
-    return minw + self.min_w, minh + self.bar_h,
-           maxw + 10000, maxh + self.bar_h
+    local h = self:is_visible() and self.bar_h or 0
+    return minw + self.min_w, minh + h,
+           maxw + 10000, maxh + h
 end
 
 function TabsBar:set_window(win)
@@ -353,6 +364,7 @@ function TabsBar:layout(x0, y0, x1, y1)
 end
 
 function TabsBar:draw(cr)
+    if not self:is_visible() then return end
     local T = self.theme
     local bg = T.bg_rgb or { 0.1, 0.1, 0.1 }
     cairo.set_rgb(cr, bg[1], bg[2], bg[3])
@@ -403,6 +415,7 @@ function TabsBar:getByXY(x, y)
     if x < self.x0 or x >= self.x1 or y < self.y0 or y >= self.y1 then
         return nil
     end
+    if not self:is_visible() then return nil end
     -- El "+" no es un widget hijo. Lo tratamos como parte del
     -- TabsBar mismo (el hit test lo maneja on_mouse_press).
     if self:_hit_new(x - self.x0) then
