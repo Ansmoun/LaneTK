@@ -1,7 +1,9 @@
 local ffi = require("bindings.cdef.xcb")
 local bit = require("bit")
 
-local xcb_core = ffi.load("xcb")
+-- Por soname: ffi.load("xcb") busca libxcb.so (symlink del -dev), que
+-- no existe en sistemas con solo el runtime (CI de GitHub, Void limpio).
+local xcb_core = ffi.load("libxcb.so.1")
 local xcb_util = ffi.load("libxcb-util.so.1")
 
 local M = {}
