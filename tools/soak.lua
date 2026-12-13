@@ -10,6 +10,8 @@
 -- Uso (X11 headless, ver AGENTS.md):
 --   LANETK_LOG=error timeout 120 ./run tools/soak.lua
 --   SOAK_SECS=... no: las fases son de trabajo fijo, no de tiempo.
+--   SOAK_SCALE=N multiplica el trabajo de cada fase (N=10 simula una
+--   sesion larga: 1500 ventanas, 30k timers, 1200 resizes, 600 rafagas).
 
 local Server = require("lib.server")
 local Window = require("lib.window")
@@ -18,6 +20,8 @@ local xcb    = require("lib.xcb")
 local ffi    = require("ffi")
 
 local srv = Server.new()
+
+local SCALE = tonumber(os.getenv("SOAK_SCALE") or "1")
 
 local function rss_kb()
     local f = io.open("/proc/self/statm", "r")
@@ -74,7 +78,7 @@ local win = Window.new(srv, {
 
 -- 1. Churn de ventanas child: crear/cerrar 150 veces.
 run_phase("window-churn", function()
-    for i = 1, 150 do
+    for i = 1, 150 * SCALE do
         local c = Window.new(srv, {
             kind = "child",
             parent_window = win,
@@ -93,13 +97,13 @@ end)
 -- 2. Churn de timers: 2000 periodicos creados+cancelados y 1000 one-shot.
 run_phase("timer-churn", function()
     local handles = {}
-    for i = 1, 2000 do
+    for i = 1, 2000 * SCALE do
         handles[i] = srv:add_timer(1000 + i, function() end)
     end
-    for i = 1, 2000 do
+    for i = 1, 2000 * SCALE do
         handles[i]:cancel()
     end
-    for i = 1, 1000 do
+    for i = 1, 1000 * SCALE do
         srv:add_timeout(1 + (i % 5), function() frame = frame + 1 end)
     end
     -- Espera activa acotada: dejar disparar los one-shot.
@@ -115,7 +119,7 @@ end)
 -- 3. Tormenta de resizes: 120 resizes 400x300 <-> 640x480.
 --    Cada uno dispara ConfigureNotify -> recreacion de surfaces + full draw.
 run_phase("resize-storm", function()
-    for i = 1, 120 do
+    for i = 1, 120 * SCALE do
         local w = (i % 2 == 0) and 640 or 400
         local h = (i % 2 == 0) and 480 or 300
         xcb.configure_window(srv.conn, win.id,
@@ -129,7 +133,7 @@ end)
 -- 4. Rafagas de damage: 60 frames con 120 rects cada una (caso
 --    MotionNotify: 100+ rects pequenos por frame sin full redraw).
 run_phase("damage-burst", function()
-    for i = 1, 60 do
+    for i = 1, 60 * SCALE do
         for j = 1, 120 do
             win:add_damage(j * 3, j * 2, j * 3 + 8, j * 2 + 6)
         end
