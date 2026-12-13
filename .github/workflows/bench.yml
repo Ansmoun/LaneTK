@@ -35,6 +35,11 @@ jobs:
       - name: Spec de regresión cdef xcb
         run: ./run tests/cdef_xcb_spec.lua
 
+      - name: Specs LRU y caches (K1, sin X11)
+        run: |
+          ./run tests/lru_spec.lua
+          ./run tests/caches_lru_spec.lua
+
       - name: Árbitro K7 (bench + soak con presupuesto)
         run: tools/bench-arbitro.sh
 

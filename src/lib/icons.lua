@@ -35,7 +35,18 @@ end
 
 local _root  = nil
 local _index = nil
-local _cache = {}       -- "name:size" -> surface | false
+-- LRU con presupuesto (tarea K1). Valores: surface | false (miss).
+-- Property de los surfaces: los PNG son dueñados por el cache LRU de
+-- cairo (load_png_cached); los SVG se crean aquí y son de ESTE cache,
+-- que los destruye al desalojarlos.
+local lru = require("lib.lru")
+local _own_svg = {}
+local _cache = lru.new(512, function(key, s)
+    if s and _own_svg[key] then
+        _own_svg[key] = nil
+        require("lib.cairo").destroy_surface(s)
+    end
+end)
 local _lanetk_root = nil
 
 -- Detecta la raíz de LaneTK a partir de la ubicación de este
@@ -155,7 +166,8 @@ end
 function M.set_root(path)
     _root  = path
     _index = nil
-    _cache = {}
+    _cache:clear()
+    _own_svg = {}
 end
 
 local function index()
@@ -175,27 +187,29 @@ function M.surface(name, size)
     if not name or name == "" then return nil end
     size = size or 24
     local key = name .. ":" .. size
-    local cached = _cache[key]
+    local cached = _cache:get(key)
     if cached ~= nil then return cached or nil end
 
     local path = M.find(name)
     if not path then
-        _cache[key] = false
+        _cache:put(key, false)
         return nil
     end
 
     local surf
     if path:match("%.svg$") then
         surf = require("lib.svg").load(path, size, size)
+        _own_svg[key] = true
     else
         surf = require("lib.cairo").load_png_cached(path)
     end
-    _cache[key] = surf or false
+    _cache:put(key, surf or false)
     return surf
 end
 
 function M.clear_cache()
-    _cache = {}
+    _cache:clear()
+    _own_svg = {}
 end
 
 return M

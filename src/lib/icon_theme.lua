@@ -26,8 +26,18 @@ local cairo  = require("lib.cairo")
 
 local M = {}
 
-local _surface_cache = {}
-local _path_cache    = {}
+local lru = require("lib.lru")
+-- LRU con presupuesto (tarea K1). Los surfaces PNG son dueñados por el
+-- cache LRU de cairo (load_png_cached); los SVG se crean aquí y son de
+-- ESTE cache, que los destruye al desalojar. Los paths son strings.
+local _own_svg = {}
+local _surface_cache = lru.new(512, function(key, s)
+    if s and _own_svg[key] then
+        _own_svg[key] = nil
+        cairo.destroy_surface(s)
+    end
+end)
+local _path_cache = lru.new(2048)
 local _theme         = nil
 local _parents       = nil
 
@@ -160,36 +170,37 @@ end
 function M.find_path(name, size)
     size = size or 22
     local key = name .. ":" .. tostring(size)
-    local cached = _path_cache[key]
+    local cached = _path_cache:get(key)
     if cached ~= nil then return cached or nil end
     for _, theme in ipairs(M.parents()) do
         local p = find_in_theme(theme, name, size)
         if p then
-            _path_cache[key] = p
+            _path_cache:put(key, p)
             return p
         end
     end
-    _path_cache[key] = false
+    _path_cache:put(key, false)
     return nil
 end
 
 function M.resolve(name, size)
     size = size or 22
     local key = name .. ":" .. tostring(size)
-    local cached = _surface_cache[key]
+    local cached = _surface_cache:get(key)
     if cached ~= nil then return cached or nil end
     local path = M.find_path(name, size)
     if not path then
-        _surface_cache[key] = false
+        _surface_cache:put(key, false)
         return nil
     end
     local surface
     if path:sub(-4) == ".svg" then
         surface = svg.load(path, size, size)
+        _own_svg[key] = true
     else
         surface = cairo.load_png_cached(path)
     end
-    _surface_cache[key] = surface or false
+    _surface_cache:put(key, surface or false)
     return surface
 end
 
@@ -202,11 +213,9 @@ end
 -- toolkit es que cada consumidor llama clear_cache al desmontar
 -- su arbol, no a mitad de vida.
 function M.clear_cache()
-    for _, s in pairs(_surface_cache) do
-        if s then cairo.destroy_surface(s) end
-    end
-    _surface_cache = {}
-    _path_cache = {}
+    _surface_cache:clear()
+    _own_svg = {}
+    _path_cache:clear()
     _theme = nil
     _parents = nil
 end

@@ -19,20 +19,21 @@ M.WRAP  = { WORD = 0, CHAR = 1, WORD_CHAR = 2 }
 -- widgets con texto estático (listas, labels) reusar el mismo
 -- layout reduce el coste del draw casi a cero.
 --
--- El cache crece indefinidamente. Está pensado para widgets con
--- texto acotado (nombres de archivo, labels de formulario). Para
--- textos muy variables, llamar M.clear_layout_cache
--- periódicamente.
-local _layout_cache = {}
-local _layout_count = 0
-local LAYOUT_CACHE_LIMIT = 5000
+-- LRU con presupuesto (tarea K1): desaloja la entrada menos usada
+-- (g_object_unref) en cuanto se pasa el límite, sin clear manual ni
+-- tiradas globales.
+local lru = require("lib.lru")
+local _layout_cache = lru.new(2000, function(_, layout)
+    gobject.g_object_unref(layout)
+end)
 
 function M.clear_layout_cache()
-    for _, layout in pairs(_layout_cache) do
-        gobject.g_object_unref(layout)
-    end
-    _layout_cache = {}
-    _layout_count = 0
+    _layout_cache:clear()
+end
+
+function M.layout_cache_stats()
+    return { count = _layout_cache.count, max = _layout_cache.max,
+             evictions = _layout_cache._stat_evictions }
 end
 
 local function layout_cache_key(text, font, opts)
@@ -49,8 +50,8 @@ end
 -- llamador NO debe liberarlo: es propiedad del cache.
 local function get_cached_layout(cr, text, font, opts)
     local key = layout_cache_key(text, font, opts)
-    local cached = _layout_cache[key]
-    if cached then
+    local cached = _layout_cache:get(key)
+    if cached ~= nil then
         return cached
     end
 
@@ -73,13 +74,7 @@ local function get_cached_layout(cr, text, font, opts)
         pango_core.pango_layout_set_alignment(layout, opts.align)
     end
 
-    -- Evitar que el cache crezca sin límite.
-    if _layout_count >= LAYOUT_CACHE_LIMIT then
-        M.clear_layout_cache()
-    end
-
-    _layout_cache[key] = layout
-    _layout_count = _layout_count + 1
+    _layout_cache:put(key, layout)
     return layout
 end
 

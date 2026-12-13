@@ -220,22 +220,31 @@ function M.draw_surface_tinted(cr, surface, x, y, w, h, r, g, b)
 end
 
 -- Cache de surfaces cargadas por ruta. Evita releer del disco.
-local _surface_cache = {}
+-- Cache de surfaces PNG por path, con presupuesto LRU (tarea K1): es el
+-- DUEÑO único de estos surfaces; al desalojar los destruye. Consumers
+-- que guardan referencias (icons, icon_theme) cachean rutas o entran
+-- por aquí, nunca destruyen por su cuenta un surface venido de aquí.
+local lru = require("lib.lru")
+local _surface_cache = lru.new(256, function(_, s)
+    cairo_lib.cairo_surface_destroy(s)
+end)
 
 function M.load_png_cached(path)
-    local s = _surface_cache[path]
-    if s then return s end
+    local s = _surface_cache:get(path)
+    if s ~= nil then return s end
     local surface, err = M.load_png(path)
     if not surface then return nil, err end
-    _surface_cache[path] = surface
+    _surface_cache:put(path, surface)
     return surface
 end
 
 function M.clear_surface_cache()
-    for _, s in pairs(_surface_cache) do
-        cairo_lib.cairo_surface_destroy(s)
-    end
-    _surface_cache = {}
+    _surface_cache:clear()
+end
+
+function M.surface_cache_stats()
+    return { count = _surface_cache.count, max = _surface_cache.max,
+             evictions = _surface_cache._stat_evictions }
 end
 
 function M.write_png(surface, path)
