@@ -53,7 +53,7 @@ Window.new(srv, {
         cairo.paint(cr)
     end,
     on_key = function(key)
-        if key.pressed and key.name == "q" then srv:quit() end
+        if key.pressed and key.name == "q" then srv:stop() end
         return true
     end,
 }):set_root(root)

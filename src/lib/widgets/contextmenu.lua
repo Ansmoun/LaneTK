@@ -29,6 +29,7 @@ local cairo  = require("lib.cairo")
 local pango  = require("lib.pango")
 local log    = require("lib.log")
 local xcb    = require("lib.xcb")
+local anim   = require("lib.anim")
 
 local M = {}
 
@@ -163,6 +164,23 @@ function ContextMenu:show(x, y, items, opts)
     self.win_w = w
     self.win_h = h
 
+    -- Fade-in de entrada (patron de tooltip.lua). reveal=1 por
+    -- defecto: sin anim o con opts.no_anim el comportamiento y el
+    -- render son identicos a los de antes del fade.
+    self.reveal = 1
+    self._anim_handle = nil
+    if anim.is_ready() and not opts.no_anim then
+        self.reveal = 0
+        self._anim_handle = anim.tween_custom(
+            { damage = function()
+                if self.win and not self.win.destroyed then
+                    self.win:damage_all()
+                end
+              end },
+            function(e) self.reveal = e end,
+            90, anim.EASE.out_quad)
+    end
+
     if not opts.no_grab then
         xcb.grab_pointer(self.win.conn, self.win.id)
         self.win:set_input_focus()
@@ -208,6 +226,10 @@ function ContextMenu:close(reason)
     if self._hover_out_timer then
         self._hover_out_timer:cancel()
         self._hover_out_timer = nil
+    end
+    if self._anim_handle then
+        pcall(self._anim_handle.cancel, self._anim_handle)
+        self._anim_handle = nil
     end
     if self._submenu_cm then
         self._submenu_cm:close()
@@ -287,13 +309,14 @@ end
 -- ============================================================
 
 function ContextMenu:_draw(cr, w, h)
+    local rev = self.reveal or 1
     local br, bg, bb = self.c_bg[1], self.c_bg[2], self.c_bg[3]
-    cairo.set_rgb(cr, br, bg, bb)
+    cairo.set_rgba(cr, br, bg, bb, rev)
     cairo.paint(cr)
 
     local sr, sg, sb = self.c_separator[1],
         self.c_separator[2], self.c_separator[3]
-    cairo.set_rgb(cr, sr, sg, sb)
+    cairo.set_rgba(cr, sr, sg, sb, rev)
     cairo.set_line_width(cr, 1)
     cairo.rectangle(cr, 0.5, 0.5, w - 1, h - 1)
     cairo.stroke(cr)
@@ -301,7 +324,7 @@ function ContextMenu:_draw(cr, w, h)
     local y = self.st_pad_y
     for i, it in ipairs(self.items) do
         if it.sep then
-            cairo.set_rgb(cr, sr, sg, sb)
+            cairo.set_rgba(cr, sr, sg, sb, rev)
             cairo.rectangle(cr, self.st_pad_x, y,
                 w - self.st_pad_x * 2, 1)
             cairo.fill(cr)
@@ -315,7 +338,7 @@ function ContextMenu:_draw(cr, w, h)
             local ty = y + (self.st_item_h - th) / 2
             pango.draw_text(cr, self.st_pad_x, ty,
                 tostring(it.label):upper(), self.st_font,
-                { r = hr, g = hg, b = hb })
+                { r = hr, g = hg, b = hb, a = rev })
             y = y + self.st_item_h
         else
             local is_hover = (self.hover_idx == i)
@@ -324,7 +347,7 @@ function ContextMenu:_draw(cr, w, h)
             if is_hover and is_enabled then
                 local ar, ag, ab = self.c_accent[1],
                     self.c_accent[2], self.c_accent[3]
-                cairo.set_rgba(cr, ar, ag, ab, 0.25)
+                cairo.set_rgba(cr, ar, ag, ab, 0.25 * rev)
                 cairo.rectangle(cr, 4, y, w - 8, self.st_item_h)
                 cairo.fill(cr)
             end
@@ -341,14 +364,14 @@ function ContextMenu:_draw(cr, w, h)
             local _, th = pango.measure(it.label, self.st_font)
             local ty = y + (self.st_item_h - th) / 2
             pango.draw_text(cr, self.st_pad_x, ty, it.label,
-                self.st_font, { r = tr, g = tg, b = tb })
+                self.st_font, { r = tr, g = tg, b = tb, a = rev })
 
             if it.submenu then
                 local chev_w = pango.measure(CHEVRON, self.st_font)
                 local cx = w - self.st_pad_x / 2 - chev_w
                 local cc = is_hover and self.c_accent or self.c_muted
                 pango.draw_text(cr, cx, ty, CHEVRON, self.st_font,
-                    { r = cc[1], g = cc[2], b = cc[3] })
+                    { r = cc[1], g = cc[2], b = cc[3], a = rev })
             end
 
             y = y + self.st_item_h
