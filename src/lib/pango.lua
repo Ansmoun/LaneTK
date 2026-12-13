@@ -172,6 +172,75 @@ function M.draw_text(cr, x, y, text, font, opts)
     pangocairo.pango_cairo_show_layout(cr, layout)
 end
 
+-- Texto dinámico (tarea K3): relojes, telemetría, contadores. Con
+-- draw_text, cada texto nuevo crea un PangoLayout (fontconfig lookup +
+-- shaping + alloc) y llena el cache LRU de layouts que van a desalojarse
+-- al toque: un reloj a 8 Hz crea ~8 layouts/seg de vida efímera.
+--
+-- draw_text_dynamic reusa UN layout por slot (slot_id + formato): solo
+-- cambia el texto con pango_layout_set_text, que re-shapea sin recrear
+-- nada. Tras el primer frame, cero layouts nuevos.
+--
+-- Uso: draw_text_dynamic(cr, x, y, "clock", texto, fuente, opts).
+-- slot_id separa slots con igual formato pero distinta vida.
+local _dynamic_cache = {}
+local DYNAMIC_SLOTS_MAX = 64
+
+function M.clear_dynamic_cache()
+    for _, slot in pairs(_dynamic_cache) do
+        gobject.g_object_unref(slot.layout)
+    end
+    _dynamic_cache = {}
+    M._stat_dynamic_layouts = 0
+end
+
+function M.draw_text_dynamic(cr, x, y, slot_id, text, font, opts)
+    opts = opts or {}
+    local wrap_width = opts.wrap_width or 0
+    local align = opts.align or 0
+    local slot = _dynamic_cache[slot_id]
+    if not slot or slot.font ~= font or slot.wrap_width ~= wrap_width
+        or slot.align ~= align then
+        -- Seguridad de presupuesto: slots huérfanos no crecen sin límite.
+        local n = 0
+        for _ in pairs(_dynamic_cache) do n = n + 1 end
+        if n >= DYNAMIC_SLOTS_MAX then
+            M.clear_dynamic_cache()
+        end
+        local layout = pangocairo.pango_cairo_create_layout(cr)
+        if font then
+            local desc = pango_core.pango_font_description_from_string(font)
+            pango_core.pango_layout_set_font_description(layout, desc)
+            pango_core.pango_font_description_free(desc)
+        end
+        if opts.wrap_width then
+            pango_core.pango_layout_set_width(layout, opts.wrap_width * 1024)
+            pango_core.pango_layout_set_wrap(layout, opts.wrap or M.WRAP.WORD)
+        end
+        if opts.align then
+            pango_core.pango_layout_set_alignment(layout, opts.align)
+        end
+        slot = { layout = layout, font = font,
+                 wrap_width = wrap_width, align = align }
+        _dynamic_cache[slot_id] = slot
+        M._stat_dynamic_layouts = (M._stat_dynamic_layouts or 0) + 1
+    end
+
+    pango_core.pango_layout_set_text(slot.layout, text, -1)
+    -- set_text invalida el análisis previo: pangocairo exige update.
+    pangocairo.pango_cairo_update_layout(cr, slot.layout)
+
+    if opts.a and opts.a < 1.0 then
+        cairo_lib.cairo_set_source_rgba(cr,
+            opts.r or 1.0, opts.g or 1.0, opts.b or 1.0, opts.a)
+    else
+        cairo_lib.cairo_set_source_rgb(cr,
+            opts.r or 1.0, opts.g or 1.0, opts.b or 1.0)
+    end
+    cairo_lib.cairo_move_to(cr, x, y)
+    pangocairo.pango_cairo_show_layout(cr, slot.layout)
+end
+
 
 -- Entidades HTML comunes. Pango solo conoce las 5 basicas de XML
 -- (&amp; &lt; &gt; &quot; &apos;), asi que traducimos el resto a

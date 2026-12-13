@@ -40,6 +40,11 @@ jobs:
           ./run tests/lru_spec.lua
           ./run tests/caches_lru_spec.lua
 
+      - name: Specs config schema (L2) y texto dinámico (K3, sin X11)
+        run: |
+          LANE_DESKTOP_CONFIG=/tmp/lane-spec-config/desktop.lua ./run tests/config_schema_spec.lua
+          ./run tests/dynamic_text_spec.lua
+
       - name: Árbitro K7 (bench + soak con presupuesto)
         run: tools/bench-arbitro.sh
 
