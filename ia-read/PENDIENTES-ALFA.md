@@ -1,6 +1,6 @@
 # PENDIENTES — LaneTK — lista ALFA
 
-> Actualizada: 2026-12-13 (rev. 3, jornada 5h) · Origen: cuartel
+> Actualizada: 2026-12-13 (rev. 4, merges del admin) · Origen: cuartel
 > (`Ansmoun/Central-`) · La mantiene el COORD
 > Fuentes: `ROADMAP.md` (Fases 1–5), `AGENTS.md`, orden del administrador de
 > 2026-12-12
@@ -39,15 +39,18 @@ Antes de empezar:
 
 - [ ] `lib.config`: carga, defaults, guardado, hot-reload por inotify, agnóstico
 
-## Estado de avance (2026-12-13)
+## Estado de avance (2026-12-13, rev. 4)
 
-- Política de foco EWMH + fix de routing FocusIn/FocusOut: EN RAMA
-  `vibe/perf-audit-c637c8` (`be806ac`) — PENDIENTE DE MERGE por el COORD.
-- Sin acoplamiento a WM propio (validado bajo JWM): rama anterior, canal
-  LTK-msg-07 (`a373313`).
-- Soak de estabilidad con SOAK_SCALE, PASS bajo JWM escala 10 (`0182d8d`).
-- Requerimiento del COORD: estas ramas esperan revisión/merge antes de que
-  ALFA continúe sobre ellas; no re-implementar.
+- MERGEADOS a main por orden del admin (95e788f, sintaxis LuaJIT 18/18 OK):
+  `vibe/perf-audit-c637c8` — política de foco EWMH + fix FocusIn/FocusOut
+  (`be806ac`), hot-reload de config por inotify (`33263e6`), bench del event
+  loop + pango (`c648444`, `12eebe4`), soak determinista con SOAK_SCALE PASS
+  (`0bfe619`, `0182d8d`), sin acoplamiento a WM propio (LTK-msg-07).
+- ALFA puede continuar DIRECTAMENTE sobre main: no re-implementar nada de
+  lo anterior.
+- EXCLUIDA del merge: `vibe/restore-pre-1129-43d562` (revert destructivo que
+  desharía la integración mi-main: signalfd, scrollview culling, askMinMax,
+  selección TextInput). Solo se aplicará con orden expresa del admin.
 
 ## Regla de reloj
 

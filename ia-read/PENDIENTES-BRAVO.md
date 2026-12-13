@@ -1,6 +1,6 @@
 # PENDIENTES — LaneTK — lista BRAVO
 
-> Actualizada: 2026-12-13 (rev. 3, jornada 5h) · Origen: cuartel
+> Actualizada: 2026-12-13 (rev. 4, merges del admin) · Origen: cuartel
 > (`Ansmoun/Central-`) · La mantiene el COORD
 > Fuentes: `ROADMAP.md` (Fases 1–5), `AGENTS.md`, orden del administrador de
 > 2026-12-12
@@ -24,10 +24,10 @@ no construir apps nuevas sobre un toolkit inestable.
 
 - [ ] Construir sobre `popover.lua`, `textpopup.lua`, `tabstrip.lua` (no de cero)
 - [ ] Daemon de notificaciones (spec XDG) con burbujas flotantes
-- [ ] Tooltips y menús contextuales con sombra y animación — EN RAMA
-      `vibe/tooltip-cd3f74` ya existe un widget Tooltip (burbuja flotante con
-      fade-in, anchor a widget y pass-through de input, `ac9dfea`): PENDIENTE
-      DE MERGE por el COORD; continuar desde ahí, no re-empezar
+- [ ] Tooltips y menús contextuales con sombra y animación — el widget
+      Tooltip ya está MERGEADO en main (`vibe/tooltip-cd3f74`, `ac9dfea`;
+      burbuja flotante, fade-in, anchor, pass-through, con spec y ejemplo):
+      continuar desde ahí, no re-empezar
 - [ ] Galería documentada en `api.md`
 
 ### App de configuración estilo Windows 11
@@ -49,12 +49,16 @@ no construir apps nuevas sobre un toolkit inestable.
       y presets; base para los temas de Lefty y del resto del entorno
 - [ ] Temas para Lefty (coordinar con la lista BRAVO de Lefty)
 
-## Estado de avance (2026-12-13)
+## Estado de avance (2026-12-13, rev. 4)
 
-- Widget Tooltip en rama `vibe/tooltip-cd3f74` (`ac9dfea`) — pendiente de
-  merge; siguiente paso: menús contextuales con sombra y animación.
-- Dependencia dura vigente: la base de ALFA (foco EWMH, estabilidad) vive en
-  `vibe/perf-audit-c637c8` también sin merge — coordinar con COORD.
+- MERGEADOS a main por orden del admin (95e788f): Tooltip (`ac9dfea`),
+  ContextMenu estilo por consumidor + headers (`d3c5049`), tabstrip
+  auto_hide (`d45189f`, versión completa), scrollview on_blank_click
+  (`8ce4fb2`) y toda la rama perf-audit (foco EWMH, hot-reload, soak).
+  Sintaxis LuaJIT 18/18 OK. La base de ALFA ya está en main: BRAVO puede
+  construir apps/widgets directamente sobre main.
+- Siguiente paso: menús contextuales con sombra y animación desde el
+  Tooltip mergeado.
 
 ## Regla de reloj
 
