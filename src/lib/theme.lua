@@ -22,9 +22,10 @@ end
 --   1. Env var LANETK_PALETTE
 --        - si es ruta absoluta, se usa tal cual
 --        - si es nombre (ej "nord"), busca en PALETTE_DIR/nord.lua
---   2. Archivo de config del usuario: ~/.config/lane/palette
---        Una sola linea con el nombre de la paleta.
---   3. Default: PALETTE_DIR/gruvbox-warm.lua
+--   2. Clave theme.palette de la config compartida (~/.config/lane/
+--      config.lua, via lib.config; B6: UNA config para todo el entorno)
+--   3. Archivo legado ~/.config/lane/palette (una linea con el nombre)
+--   4. Default: PALETTE_DIR/gruvbox-warm.lua
 --
 -- PALETTE_DIR se localiza subiendo directorios desde la ubicacion
 -- de este archivo, buscando uno que contenga una carpeta `palettes/`.
@@ -97,7 +98,23 @@ function M.find_palette_path()
         end
     end
 
-    -- 2. Archivo de config
+    -- 2. Clave theme.palette de la config compartida (B6). Si la
+    -- paleta no existe en palettes/, se cae con gracia al siguiente
+    -- origen (una config con typo no debe romper la barra).
+    local ok_cfg, cfg = pcall(require, "lib.config")
+    if ok_cfg and cfg and cfg.get then
+        local ok_get, name = pcall(function()
+            return cfg.get().theme and cfg.get().theme.palette
+        end)
+        if ok_get and type(name) == "string" and name ~= "" then
+            local p = M.PALETTE_DIR .. "/" .. name .. ".lua"
+            if file_exists(p) then return p end
+            log.warn("theme", "palette '%s' de config.lua no existe en %s",
+                name, M.PALETTE_DIR)
+        end
+    end
+
+    -- 3. Archivo legado
     if file_exists(M.CONFIG_FILE) then
         local f = io.open(M.CONFIG_FILE, "r")
         local name = f and f:read("*l") or nil
@@ -109,7 +126,7 @@ function M.find_palette_path()
         end
     end
 
-    -- 3. Default
+    -- 4. Default
     local default = M.PALETTE_DIR .. "/gruvbox-warm.lua"
     if file_exists(default) then return default end
 
