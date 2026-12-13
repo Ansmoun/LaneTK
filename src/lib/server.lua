@@ -183,6 +183,9 @@ function Server:_run_timers()
             due[#due + 1] = handle
         end
     end
+    if #due > 0 then
+        self._stat_timer_fires = (self._stat_timer_fires or 0) + #due
+    end
     for _, handle in ipairs(due) do
         if self.timers[handle] then
             -- One-shot: sacar del set ANTES de ejecutar. Asi
@@ -341,6 +344,7 @@ end
 function Server:_loop()
     log.info("server", "entrando en loop")
     while self.running do
+        self._stat_iters = (self._stat_iters or 0) + 1
         local n = self:count()
         if self.exit_on_empty and n == 0 then
             -- Sin ventanas: cancelar timers pendientes y salir.
