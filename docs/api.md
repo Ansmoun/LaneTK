@@ -138,6 +138,7 @@
 - [`Spark`](#spark)
 - [`DualSpark`](#dualspark)
 - [`PalettePreview`](#palettepreview)
+- [`PalettePicker`](#palettepicker)
 
 ### [3.6 Botones especializados](#36-botones-especializados)
 - [`CardButton`](#cardbutton)
@@ -1953,6 +1954,31 @@ Fila de muestras de color de una paleta.
 | Método | Parámetros |
 |---|---|
 | `pp:set_palette(path)` | Cambia la paleta mostrada. |
+
+### `PalettePicker`
+
+Lista vertical de paletas con swatches y nombre; una seleccionada.
+Clic selecciona y dispara el callback. Ejemplo: `examples/45-palettepicker.lua`.
+
+**Constructor**
+
+| Campo | Descripción |
+|---|---|
+| `dir` | Directorio de paletas (`theme.PALETTE_DIR`). |
+| `names` | Nombres de paleta (sin `.lua`), p. ej. `theme.list_palettes()`. |
+| `selected` | Nombre seleccionado inicial. |
+| `keys` | Claves de color por fila. Por defecto `{ "bg", "bg_card", "accent", "fg", "urgent" }`. |
+| `theme` | Tabla de tema (bg_focus_rgb, fg_rgb). |
+| `row_h`, `swatch_w`, `swatch_h`, `gap`, `corner_radius` | Geometría. |
+| `on_select` | `function(name)` al hacer clic en una fila. |
+
+**Métodos**
+
+| Método | Parámetros |
+|---|---|
+| `pk:set_names(names)` | Reemplaza la lista y recalcula el alto. |
+| `pk:set_selected(name)` | Cambia la selección. |
+| `pk:on_mouse_press(mx, my, button)` | Selección por clic (coords. relativas al widget). |
 
 ---
 
