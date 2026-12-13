@@ -12,6 +12,10 @@ local function atoms_for(conn)
     return {
         WM_PROTOCOLS                 = xcb.intern_atom(conn, "WM_PROTOCOLS"),
         WM_DELETE_WINDOW             = xcb.intern_atom(conn, "WM_DELETE_WINDOW"),
+        WM_TAKE_FOCUS                = xcb.intern_atom(conn, "WM_TAKE_FOCUS"),
+        _NET_ACTIVE_WINDOW           = xcb.intern_atom(conn, "_NET_ACTIVE_WINDOW"),
+        _NET_SUPPORTED               = xcb.intern_atom(conn, "_NET_SUPPORTED"),
+        _NET_SUPPORTING_WM_CHECK     = xcb.intern_atom(conn, "_NET_SUPPORTING_WM_CHECK"),
         WM_NORMAL_HINTS              = xcb.intern_atom(conn, "WM_NORMAL_HINTS"),
         WM_CLASS                     = xcb.intern_atom(conn, "WM_CLASS"),
         WM_NAME                      = xcb.intern_atom(conn, "WM_NAME"),
@@ -51,10 +55,13 @@ local function extract_window_id(etype, ev)
         or etype == xcb.EVENT.ButtonRelease
         or etype == xcb.EVENT.MotionNotify
         or etype == xcb.EVENT.EnterNotify
-        or etype == xcb.EVENT.LeaveNotify
-        or etype == xcb.EVENT.FocusIn
-        or etype == xcb.EVENT.FocusOut then
+        or etype == xcb.EVENT.LeaveNotify then
+        -- Layout con timestamp: time@4, root@8, event@12.
         id = read_u32(ev, 12)
+    elseif etype == xcb.EVENT.FocusIn
+        or etype == xcb.EVENT.FocusOut then
+        -- FocusIn/FocusOut no llevan timestamp: event@4.
+        id = read_u32(ev, 4)
     end
     if id == nil then return nil end
     return tonumber(id)
