@@ -1,6 +1,6 @@
 # PENDIENTES — LaneTK — lista ALFA
 
-> Actualizada: 2026-12-12 (rev. 2, prioridades del admin) · Origen: cuartel
+> Actualizada: 2026-12-13 (rev. 3, jornada 5h) · Origen: cuartel
 > (`Ansmoun/Central-`) · La mantiene el COORD
 > Fuentes: `ROADMAP.md` (Fases 1–5), `AGENTS.md`, orden del administrador de
 > 2026-12-12
@@ -39,7 +39,17 @@ Antes de empezar:
 
 - [ ] `lib.config`: carga, defaults, guardado, hot-reload por inotify, agnóstico
 
+## Estado de avance (2026-12-13)
+
+- Política de foco EWMH + fix de routing FocusIn/FocusOut: EN RAMA
+  `vibe/perf-audit-c637c8` (`be806ac`) — PENDIENTE DE MERGE por el COORD.
+- Sin acoplamiento a WM propio (validado bajo JWM): rama anterior, canal
+  LTK-msg-07 (`a373313`).
+- Soak de estabilidad con SOAK_SCALE, PASS bajo JWM escala 10 (`0182d8d`).
+- Requerimiento del COORD: estas ramas esperan revisión/merge antes de que
+  ALFA continúe sobre ellas; no re-implementar.
+
 ## Regla de reloj
 
-Sesión de 7h30; a las 5h de reloj, modo cierre (unidad, commit, ESTADO, REPORTE).
+Sesión de 5h; a las 4h de reloj, modo cierre (unidad, commit, ESTADO, REPORTE).
 Push mínimo cada 20 min. El detalle vive en `Central-/PROTOCOLO.md`.
