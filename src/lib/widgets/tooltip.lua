@@ -131,7 +131,7 @@ end
 local function measure(text, font, pad_x, pad_y, line_h)
     local max_w = 0
     local lines = 0
-    for line in (text or ""):gmatch("([^\n]*)\n?") do
+    for line in ((text or "") .. "\n"):gmatch("([^\n]*)\n") do
         lines = lines + 1
         local tw = pango.measure(line, font)
         if tw > max_w then max_w = tw end
