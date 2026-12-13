@@ -400,35 +400,80 @@ end
 -- Watch: detecta cambios externos del archivo del usuario
 -- ─────────────────────────────────────────────────────────────────
 
+local _watch_handle = nil
 local _watch_timer = nil
 local _watch_cbs = {}
+
+-- Dispara los callbacks si el contenido del archivo cambio. El hash
+-- hace de dedupe: varios eventos inotify por un mismo guardado
+-- (rename + close) solo provocan una recarga.
+local function _watch_changed()
+    local p = env_path() or user_path()
+    local data = read_file(p)
+    local h = hash_str(data)
+    if h == _cache_hash then return end
+    _cache_hash = h
+    local new_cfg = M.reload()
+    for _, c in ipairs(_watch_cbs) do
+        local ok, err = pcall(c, new_cfg)
+        if not ok then
+            log.warn("config", "watch cb fallo: %s", tostring(err))
+        end
+    end
+end
 
 -- Registra un callback. Se dispara cuando el contenido del archivo
 -- del usuario cambia (por la app de config, editor externo, etc.).
 -- Debe llamarse DESPUÉS de srv exista. No dispara en el registro
 -- inicial, solo ante cambios.
+--
+-- Hot-reload por inotify: se vigila el DIRECTORIO (no el archivo)
+-- porque write_atomic hace rename, que reemplaza el inode: un watch
+-- del archivo quedaría sordo tras la primera escritura. Se filtra
+-- por nombre de archivo. Si inotify no está disponible, fallback al
+-- sondeo de 200 ms de siempre.
 function M.watch(srv, cb)
     if type(cb) ~= "function" then return end
     _watch_cbs[#_watch_cbs + 1] = cb
-    if _watch_timer then return end
+    if _watch_handle or _watch_timer then return end
 
-    _watch_timer = srv:add_timer(200, function()
-        local p = env_path() or user_path()
-        local data = read_file(p)
-        local h = hash_str(data)
-        if h == _cache_hash then return end
-        _cache_hash = h
-        local new_cfg = M.reload()
-        for _, c in ipairs(_watch_cbs) do
-            local ok, err = pcall(c, new_cfg)
-            if not ok then
-                log.warn("config", "watch cb fallo: %s", tostring(err))
-            end
-        end
-    end)
+    local p = env_path() or user_path()
+    local dir = p:match("^(.*)/[^/]+$") or "."
+    local base = p:match("([^/]+)$")
+
+    local ok, INotify = pcall(require, "lib.inotify")
+    local handle
+    if ok and INotify then
+        local bit = require("bit")
+        handle = INotify.watch {
+            srv = srv,
+            path = dir,
+            mask = bit.bor(INotify.MASK.CLOSE_WRITE, INotify.MASK.MOVED_TO,
+                           INotify.MASK.CREATE, INotify.MASK.MODIFY),
+            callback = function(name)
+                -- name nil = evento sin nombre sobre el directorio;
+                -- conservador: comprobar hash (barato, dedupe).
+                if name == nil or name == base then
+                    _watch_changed()
+                end
+            end,
+        }
+    end
+
+    if handle then
+        _watch_handle = handle
+        log.info("config", "watch por inotify en %s (archivo %s)", dir, base)
+    else
+        _watch_timer = srv:add_timer(200, _watch_changed)
+        log.warn("config", "inotify no disponible; watch por sondeo 200ms")
+    end
 end
 
 function M.unwatch()
+    if _watch_handle then
+        _watch_handle:close()
+        _watch_handle = nil
+    end
     if _watch_timer then
         _watch_timer:cancel()
         _watch_timer = nil

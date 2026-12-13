@@ -54,6 +54,11 @@ Handle.__index = Handle
 function Handle:close()
     if self.fd and self.fd >= 0 then
         if self.wd then ffi.C.inotify_rm_watch(self.fd, self.wd) end
+        -- Dar de baja el fd del server ANTES de cerrarlo. Sin esto
+        -- el fd muerto queda en el poll: POLLNVAL en cada vuelta y
+        -- el loop gira al 100% de CPU (misma leccion que
+        -- Server:remove_fd documenta).
+        if self.srv then self.srv:remove_fd(self.fd) end
         ffi.C.close(self.fd)
         self.fd = nil
     end
@@ -75,12 +80,23 @@ local function drain(self)
     while true do
         local n = ffi.C.read(self.fd, buf, 4096)
         if n <= 0 then break end
-        -- Parsear todos los eventos del buffer. Por simplicidad solo
-        -- invocamos el callback; no desmenuzamos cada evento. El
-        -- consumidor no necesita saber cuál fue, solo que algo pasó.
-        local ok, err = pcall(self.callback)
-        if not ok then
-            log.warn("inotify", "callback fallo: %s", tostring(err))
+        -- Parsear todos los eventos del buffer. El callback recibe
+        -- el nombre del archivo (o nil para eventos sin nombre, por
+        -- ejemplo sobre el propio directorio vigilado). Los
+        -- consumidores que no lo necesitan lo ignoran.
+        local off = 0
+        while off < n do
+            local ev = ffi.cast("struct inotify_event*", buf + off)
+            local evlen = 16 + ev.len
+            local name
+            if ev.len > 0 then
+                name = ffi.string(ev.name)
+            end
+            local ok, err = pcall(self.callback, name)
+            if not ok then
+                log.warn("inotify", "callback fallo: %s", tostring(err))
+            end
+            off = off + evlen
         end
     end
 end
@@ -114,6 +130,7 @@ function M.watch(opts)
     self.wd       = wd
     self.path     = opts.path
     self.callback = opts.callback
+    self.srv      = opts.srv
 
     opts.srv:add_fd(fd, function() drain(self) end)
     log.info("inotify", "observando %s (fd=%d, wd=%d)",
