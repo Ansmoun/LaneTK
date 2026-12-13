@@ -590,6 +590,33 @@ end
 -- Redibuja solo si hay damage. Renderiza al backing store offscreen
 -- y luego blitea la region dañada a X11 en una sola operacion. Esto
 -- elimina el parpadeo de "dibujar base, luego contenido".
+
+-- Expose: el backing store (image_surface) ya tiene el último frame
+-- completo, así que basta blitear el rect expuesto a X11. Repintar
+-- TODO el árbol en cada Expose era un full redraw redundante (el bench
+-- mostraba la fase idle con 1 draw tras el map). Si no hay backing
+-- store, cae al camino antiguo (damage_all + draw).
+function Window:_blit_expose(ev)
+    if not self.image_surface or not self.cr then
+        self:damage_all()
+        self:draw()
+        return
+    end
+    local eev = ffi.cast("xcb_expose_event_t*", ev)
+    local cr2 = self.cr
+    cairo.save(cr2)
+    cairo.set_operator(cr2, cairo.OPERATOR.SOURCE)
+    cairo.set_source_surface(cr2, self.image_surface, 0, 0)
+    cairo.new_path(cr2)
+    cairo.rectangle(cr2, eev.x, eev.y, eev.width, eev.height)
+    cairo.clip(cr2)
+    cairo.paint(cr2)
+    cairo.restore(cr2)
+    cairo.flush_surface(self.surface)
+    xcb.flush(self.conn)
+end
+
+-- elimina el parpadeo de "dibujar base, luego contenido".
 function Window:draw()
     -- Contador de draws por segundo para diagnóstico.
     if os.getenv("LANETK_DRAW_COUNT") == "1" then
@@ -628,6 +655,7 @@ function Window:draw()
     if not self.force_redraw and #self.damage_list == 0 then
         return
     end
+    self._stat_draws = (self._stat_draws or 0) + 1
 
     -- full = true SOLO cuando force_redraw esta activo. El criterio
     -- anterior (_damage_covers_most) causaba stale pixels: cuando el
@@ -780,8 +808,7 @@ end
 function Window:_dispatch(etype, ev)
 
     if etype == xcb.EVENT.Expose then
-        self:damage_all()
-        self:draw()
+        self:_blit_expose(ev)
 
     elseif etype == xcb.EVENT.ConfigureNotify then
         local cev = ffi.cast("xcb_configure_notify_event_t*", ev)

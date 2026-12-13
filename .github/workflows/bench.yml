@@ -1,0 +1,42 @@
+name: bench (K7)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  arbitro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencias (luajit + X11/Cairo/Pango + Xvfb)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            luajit libluajit-5.1-2 \
+            libxcb1 libxcb-util1 libxcb-icccm4 libxcb-render0 libxcb-shm0 \
+            libx11-6 libxkbcommon0 \
+            libcairo2 libpango-1.0-0 libpangocairo-1.0-0 \
+            libgdk-pixbuf-2.0-0 libglib2.0-0 \
+            fontconfig fonts-dejavu-core \
+            xvfb
+
+      - name: Sintaxis Lua (cero errores)
+        run: |
+          fallo=0
+          while IFS= read -r f; do
+            luajit -e "assert(loadfile('$f'))" || fallo=1
+          done < <(find src bindings tests examples tools -name '*.lua')
+          exit $fallo
+
+      - name: Spec de regresión cdef xcb
+        run: ./run tests/cdef_xcb_spec.lua
+
+      - name: Árbitro K7 (bench + soak con presupuesto)
+        run: tools/bench-arbitro.sh
+
+      - name: Soak largo (SOAK_SCALE=10, memoria plana)
+        run: SOAK_SCALE=10 tools/bench-arbitro.sh --soak-only

@@ -27,7 +27,9 @@ local t0, iters0, draws0, timers0, cpu0
 
 local function report(name, t0, iters0, draws0, timers0)
     local iters = srv._stat_iters - iters0
-    local draws = (win._bench_draws or 0) - draws0
+    -- Renders reales (draw() que llegó a renderizar), no invocaciones:
+    -- un draw() que sale por early-return no es trabajo de render.
+    local draws = (win._stat_draws or win._bench_draws or 0) - draws0
     local fires = (srv._stat_timer_fires or 0) - timers0
     local wall = timer.now_ms() - t0
     local cpu = cpu_ms() - cpu0
@@ -65,7 +67,8 @@ local phase = "A"
 
 local function mark()
     t0, iters0 = timer.now_ms(), srv._stat_iters
-    draws0, timers0 = win._bench_draws or 0, srv._stat_timer_fires or 0
+    draws0 = win._stat_draws or win._bench_draws or 0
+    timers0 = srv._stat_timer_fires or 0
     cpu0 = cpu_ms()
 end
 
