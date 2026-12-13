@@ -382,6 +382,7 @@ uint32_t xcb_change_window_attributes(
 );
 
 xcb_generic_event_t *xcb_poll_for_event(xcb_connection_t *c);
+xcb_generic_event_t *xcb_wait_for_event(xcb_connection_t *c);
 
 /* --- Envio de client messages (EWMH de escritura) --- */
 
