@@ -117,6 +117,7 @@
 - [`RadioGroup`](#radiogroup)
 - [`Gallery`](#gallery)
 - [`ContextMenu`](#contextmenu)
+- [`Tooltip`](#tooltip)
 
 ### [3.5 Visualización](#35-visualización)
 - [`Text`](#text)
@@ -1466,6 +1467,49 @@ Cada elemento de la lista es una tabla con los campos `label`, `on_click`, `colo
 **Comportamiento**
 
 El menú se crea como una ventana hija de la ventana padre. Mientras está abierto, captura el puntero, de modo que cualquier clic fuera de su rectángulo lo cierra sin propagarse al padre. La tecla Escape también lo cierra.
+
+### `Tooltip`
+
+Burbuja flotante de texto anclada a un widget o al cursor, con fade-in de entrada y cierre automático. No es interactiva: la máscara Input está vacía, los clics atraviesan la burbuja. Sin sombra ARGB todavía (borde redondeado como `Popover`).
+
+**API**
+
+| Función | Parámetros | Retorno |
+|---|---|---|
+| `Tooltip.show(srv, theme, opts)` | Servidor, paleta activa, opciones | Handle con `tip:close()` |
+| `Tooltip.attach(srv, widget, theme, opts)` | Servidor, widget, paleta, opciones | Handle con `close()` (cierra el tooltip activo) |
+
+**Opciones de `show`**
+
+| Campo | Descripción |
+|---|---|
+| `text` | Texto a mostrar; `\n` abre línea nueva. Sin wrap: el ancho es el de la línea más larga. |
+| `font` | Fuente Pango (`"DejaVu Sans 10"` por defecto). |
+| `anchor` | Tabla `{ window = win, x0 = , y0 = , widget = area }`: posiciona bajo el widget (o encima si no cabe tras el clamp al monitor). |
+| `x`, `y` | Posición absoluta; si faltan, junto al cursor. |
+| `delay_ms` | Duración del fade-in (120 ms por defecto). |
+| `timeout_ms` | Milisegundos hasta el auto-cierre; `nil` = queda hasta `close()`. |
+| `on_close` | Callback al cerrar. |
+
+**Opciones de `attach`**
+
+Además de las de `show`: `delay_ms` es el retardo entre hover y aparición (400 ms por defecto). El tooltip aparece al entrar el cursor en el widget y se cierra al salir; cancela el spawn pendiente si el cursor sale antes del retardo. Encadena cualquier `on_hover` que el widget ya tuviera (no lo pisa).
+
+**Comportamiento**
+
+Ventana `override_redirect` de kind `menu` con máscara Bounding redondeada (radio 6) y máscara Input vacía (pass-through de clics). El fade-in usa `anim.tween_custom` (si `anim.init` no fue llamado, aparece directo y sin timeout programable). Un tooltip cuyo spawn fue cancelado por `anim.delay:cancel()` no llega a crearse.
+
+**Ejemplo**
+
+```lua
+local Tooltip = require("lib.widgets.tooltip")
+
+-- automático con hover:
+Tooltip.attach(srv, mi_boton, T, { text = "Guardar (Ctrl+S)" })
+
+-- manual, junto al cursor, con auto-cierre:
+local tip = Tooltip.show(srv, T, { text = "Copiado", timeout_ms = 2000 })
+```
 
 ---
 
