@@ -71,8 +71,40 @@ M.DEFAULTS = {
             builtin   = true,       -- Recientes + Todas siempre visibles
         },
     },
+    -- Secciones compartidas del entorno (tarea L2): UN solo formato en
+    -- ~/.config/lane/ para núcleo, módulos y apps. Una sección solo se
+    -- llena de claves cuando hay un consumidor real migrado.
+    theme = {
+        palette       = nil,        -- nombre de paleta en palettes/ (nil = default)
+    },
+    keys = {
+        -- atajos globales de sesión; vacío = los del WM/sxhkd
+    },
+    apps = {
+        terminal      = "laneter",  -- terminal del entorno
+        browser       = nil,        -- nil = xdg-open
+    },
+    session = {
+        wm            = nil,        -- nil = cadena de reserva de lane-session
+        logout_cmd    = nil,        -- nil = apps/logout.lua
+    },
+    screenshot = {
+        dir           = nil,        -- nil = ~/Imágenes/lane
+        format        = "png",      -- png|jpg
+        delay_ms      = 0,          -- retardo antes de capturar
+        rec = {                     -- grabación de video (ffmpeg)
+            quality   = "mid",      -- low|mid|high|custom
+            preset    = "veryfast",
+            crf       = 23,
+        },
+    },
 }
 
+-- ─────────────────────────────────────────────────────────────────
+-- Validación de schema (tarea L2): tipos esperados por dot-path.
+-- Un valor de tipo distinto se descarta con warning y cae al default:
+-- la config nunca rompe el arranque por un typo del usuario.
+-- ─────────────────────────────────────────────────────────────────
 -- ─────────────────────────────────────────────────────────────────
 -- Paths
 -- ─────────────────────────────────────────────────────────────────
@@ -160,6 +192,57 @@ local function set_path(t, path, value)
     cur[parts[#parts]] = value
 end
 
+local SCHEMA = {
+    ["bar.enabled"]       = "boolean",
+    ["bar.monitor"]       = "string?",
+    ["bar.follow_cursor"] = "boolean?",
+    ["bar.visibility"]    = "string",
+    ["bar.theme"]         = "string",
+    ["bar.position"]      = "string?",
+    ["bar.height"]        = "number?",
+    ["launcher.anchor"]   = "string",
+    ["launcher.gap"]      = "number",
+    ["launcher.margin"]  = "number",
+    ["launcher.follow_dock"] = "boolean",
+    ["launcher.theme"]    = "string",
+    ["launcher.size"]     = "table",
+    ["launcher.sections.enabled"] = "boolean",
+    ["launcher.sections.builtin"] = "boolean",
+    ["theme.palette"]     = "string?",
+    ["apps.terminal"]     = "string",
+    ["apps.browser"]      = "string?",
+    ["session.wm"]        = "string?",
+    ["session.logout_cmd"] = "string?",
+    ["screenshot.dir"]    = "string?",
+    ["screenshot.format"] = "string",
+    ["screenshot.delay_ms"] = "number",
+    ["screenshot.rec.quality"] = "string",
+    ["screenshot.rec.preset"]  = "string",
+    ["screenshot.rec.crf"]     = "number",
+}
+
+local function tipo_ok(valor, esperado)
+    local nil_ok = esperado:sub(-1) == "?"
+    if nil_ok then esperado = esperado:sub(1, -2) end
+    if valor == nil then return nil_ok end
+    return type(valor) == esperado
+end
+
+-- Devuelve la config con los valores fuera de schema reemplazados por
+-- el default correspondiente (y un warning por cada uno).
+local function validar(effective)
+    for path, esperado in pairs(SCHEMA) do
+        local v = get_path(effective, path)
+        if not tipo_ok(v, esperado) then
+            log.warn("config", "%s = %s no es %s: uso el default",
+                     path, tostring(v), esperado)
+            set_path(effective, path, get_path(M.DEFAULTS, path))
+        end
+    end
+    return effective
+end
+
+
 -- ─────────────────────────────────────────────────────────────────
 -- Load
 -- ─────────────────────────────────────────────────────────────────
@@ -211,10 +294,10 @@ function M.load()
             end
         end
     end
-    _cache = effective
+    _cache = validar(effective)
     _cache_source = source
     _cache_hash = hash_str(source and read_file(source) or nil)
-    return effective
+    return _cache
 end
 
 -- Fuerza recarga ignorando caché.
