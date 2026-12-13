@@ -28,7 +28,7 @@ SALIDA="$(mktemp /tmp/bench-arbitro.XXXXXX)"
 trap 'rm -f "$SALIDA"' EXIT
 
 XVFB_BIN=""
-if [ -x "${X11ROOT:-}/usr/bin/Xvfb" ]; then
+if [ -x "${X11ROOT:-}/usr/bin/Xvfb" ] && [ -n "${X11ROOT:-}" ]; then
     XVFB_BIN="$X11ROOT/usr/bin/Xvfb"
 elif command -v Xvfb >/dev/null 2>&1; then
     XVFB_BIN="$(command -v Xvfb)"
