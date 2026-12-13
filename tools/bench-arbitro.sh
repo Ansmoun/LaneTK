@@ -97,7 +97,9 @@ if [ "$SOLO" != "--soak-only" ]; then
 
     [ -n "${V[A-idle_wall_ms]:-}" ] && [ -n "${V[B-timer10hz_wall_ms]:-}" ] \
         && [ -n "${V[C-damage30hz_wall_ms]:-}" ] \
-        || { echo "ARBITRO FAIL=1 (bench sin fases)"; exit 1; }
+        || { echo "ARBITRO FAIL=1 (bench sin fases; salida cruda:)"; tail -20 "$SALIDA.bench"
+             [ -f /tmp/xvfb-arbitro.log ] && { echo "-- xvfb --"; tail -10 /tmp/xvfb-arbitro.log; }
+             exit 1; }
 
     echo "-- presupuesto --"
     [ "${V[A-idle_draws]}" = "0" ]; check "A-idle renders = 0" "$?" "draws=${V[A-idle_draws]}"
