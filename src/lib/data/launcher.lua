@@ -143,7 +143,7 @@ local function save_history(h)
 end
 
 function M.record_usage(entry)
-    if not entry then return end
+    if not entry or not entry.name then return end
     local key = entry.name:lower()
     local h = load_history()
     h[key] = (h[key] or 0) + 1
