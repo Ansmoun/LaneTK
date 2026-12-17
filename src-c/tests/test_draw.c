@@ -108,7 +108,7 @@ static void test_widget(void)
     root->w = 200;
     root->h = 100;
 
-    lane_widget *btn = lane_button_new(lane_color_rgba(0.2, 0.2, 0.2, 1),
+    lane_widget *btn = lane_button_simple_new(lane_color_rgba(0.2, 0.2, 0.2, 1),
                                        lane_color_rgba(1, 1, 1, 1),
                                        "DejaVu Sans 10", "OK", on_btn, &clicks);
     btn->x = 50;
@@ -131,7 +131,7 @@ static void test_widget(void)
     CHECK(lane_widget_click(root, 5, 5) == 0);
     CHECK(clicks == 1);
 
-    lane_widget *invisible = lane_button_new(lane_color_rgba(0, 0, 0, 1), lane_color_rgba(1, 1, 1, 1),
+    lane_widget *invisible = lane_button_simple_new(lane_color_rgba(0, 0, 0, 1), lane_color_rgba(1, 1, 1, 1),
                                              "DejaVu Sans 10", "X", on_btn, &clicks);
     invisible->visible = 0;
     invisible->x = 150;

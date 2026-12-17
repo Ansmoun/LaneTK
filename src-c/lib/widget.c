@@ -169,7 +169,7 @@ static void button_destroy(lane_widget *w)
     free(bd);
 }
 
-lane_widget *lane_button_new(lane_color bg, lane_color fg, const char *font_desc, const char *text, lane_widget_click_fn cb, void *ud)
+lane_widget *lane_button_simple_new(lane_color bg, lane_color fg, const char *font_desc, const char *text, lane_widget_click_fn cb, void *ud)
 {
     lane_widget *w = lane_widget_new(button_draw);
     if (!w) return NULL;

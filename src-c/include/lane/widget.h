@@ -32,6 +32,6 @@ lane_widget *lane_panel_new(lane_color bg);
 lane_widget *lane_label_new(const char *font_desc, lane_color color, const char *text);
 void lane_label_set_text(lane_widget *label, const char *text);
 const char *lane_label_get_text(lane_widget *label);
-lane_widget *lane_button_new(lane_color bg, lane_color fg, const char *font_desc, const char *text, lane_widget_click_fn cb, void *ud);
+lane_widget *lane_button_simple_new(lane_color bg, lane_color fg, const char *font_desc, const char *text, lane_widget_click_fn cb, void *ud);
 
 #endif

@@ -89,7 +89,7 @@ int lane_actions_add(lane_actions *ac, const char *label, const char *cmd,
     }
     lane_color bg = { 0.20, 0.21, 0.26, 1.0 };
     lane_color fg = { 0.90, 0.90, 0.90, 1.0 };
-    lane_widget *btn = lane_button_new(bg, fg, "DejaVu Sans 10",
+    lane_widget *btn = lane_button_simple_new(bg, fg, "DejaVu Sans 10",
                                        label, actions_btn_cb, ac);
     if (!btn) {
         free(ac->labels[i]);
