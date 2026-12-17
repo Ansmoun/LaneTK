@@ -25,6 +25,10 @@ lane_widget *lane_widget_new(lane_widget_draw_fn draw)
     lane_widget *w = calloc(1, sizeof *w);
     if (!w) return NULL;
     w->visible = 1;
+    w->min_w = 0;
+    w->min_h = 0;
+    w->max_w = 10000;
+    w->max_h = 10000;
     w->draw = draw;
     return w;
 }

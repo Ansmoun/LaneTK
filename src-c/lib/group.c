@@ -1,0 +1,199 @@
+#include "lane/group.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+lane_group *lane_group_new(int horizontal, double spacing, double padding)
+{
+    lane_group *g = calloc(1, sizeof *g);
+    if (!g) return NULL;
+    g->base = lane_widget_new(NULL);
+    if (!g->base) { free(g); return NULL; }
+    g->base->cud = g;
+    g->horizontal = horizontal;
+    g->spacing = spacing > 0 ? spacing : 0;
+    g->padding = padding > 0 ? padding : 0;
+    return g;
+}
+
+void lane_group_free(lane_group *g)
+{
+    if (!g) return;
+    free(g->weights);
+    if (g->base) {
+        g->base->destroy = NULL;
+        lane_widget_free(g->base);
+    }
+    free(g);
+}
+
+static void group_weights_set(lane_group *g, int idx, double weight)
+{
+    if (idx >= g->capweights) {
+        int ncap = g->capweights ? g->capweights * 2 : 8;
+        double *nw = realloc(g->weights, (size_t)ncap * sizeof *nw);
+        if (!nw) return;
+        g->weights = nw;
+        g->capweights = ncap;
+    }
+    g->weights[idx] = weight;
+}
+
+void lane_group_add(lane_group *g, lane_widget *child, double weight)
+{
+    if (!g || !child) return;
+    lane_widget_add_child(g->base, child);
+    group_weights_set(g, g->base->nchildren - 1,
+                      weight > 0 ? weight : 0);
+}
+
+int lane_group_remove(lane_group *g, lane_widget *child)
+{
+    if (!g || !child) return 0;
+    lane_widget *base = g->base;
+    for (int i = 0; i < base->nchildren; i++) {
+        if (base->children[i] != child) continue;
+        for (int j = i; j < base->nchildren - 1; j++) {
+            base->children[j] = base->children[j + 1];
+            if (j + 1 < g->capweights)
+                g->weights[j] = g->weights[j + 1];
+        }
+        base->nchildren--;
+        return 1;
+    }
+    return 0;
+}
+
+void lane_group_clear(lane_group *g)
+{
+    if (!g) return;
+    g->base->nchildren = 0;
+}
+
+int lane_group_count(const lane_group *g)
+{
+    return g && g->base ? g->base->nchildren : 0;
+}
+
+void lane_group_layout(lane_group *g, double x0, double y0,
+                       double x1, double y1)
+{
+    if (!g) return;
+    lane_widget *base = g->base;
+    base->x = x0;
+    base->y = y0;
+    base->w = x1 - x0;
+    base->h = y1 - y0;
+
+    int n = base->nchildren;
+    if (n == 0) return;
+
+    double px0 = x0 + g->padding;
+    double py0 = y0 + g->padding;
+    double px1 = x1 - g->padding;
+    double py1 = y1 - g->padding;
+
+    double gaps = (n > 1 ? n - 1 : 0) * g->spacing;
+
+    double mins_s[64], maxs_s[64], rigid_s[64], sizes_s[64];
+    double *minsv = mins_s, *maxsv = maxs_s, *rigidv = rigid_s;
+    double *sizes_p = sizes_s;
+    double *heap = NULL;
+    if (n > 64) {
+        heap = malloc((size_t)n * 4 * sizeof(double));
+        if (!heap) return;
+        minsv = heap;
+        maxsv = heap + n;
+        rigidv = heap + 2 * n;
+        sizes_p = heap + 3 * n;
+    }
+
+    double total_min = 0, total_min_rigid = 0, total_min_flex = 0;
+    double total_weight = 0;
+    for (int i = 0; i < n; i++) {
+        lane_widget *c = base->children[i];
+        double cmin = g->horizontal ? c->min_w : c->min_h;
+        double cmax = g->horizontal ? c->max_w : c->max_h;
+        minsv[i] = cmin;
+        maxsv[i] = cmax;
+        rigidv[i] = (cmax <= cmin);
+        total_min += cmin;
+        if (cmax <= cmin) total_min_rigid += cmin;
+        else total_min_flex += cmin;
+        double w = i < g->capweights ? g->weights[i] : 1;
+        if (w < 0) w = 0;
+        if (w > 0) total_weight += w;
+    }
+
+    double available = (g->horizontal ? px1 - px0 : py1 - py0) - gaps;
+    int any_weight = total_weight > 0;
+
+    if (available >= total_min) {
+        double extra = available - total_min;
+        if (any_weight && extra > 0) {
+            for (int i = 0; i < n; i++) {
+                double w = i < g->capweights ? g->weights[i] : 1;
+                if (w < 0) w = 0;
+                if (w > 0)
+                    sizes_p[i] = minsv[i] + floor(extra * w / total_weight);
+                else
+                    sizes_p[i] = minsv[i];
+            }
+        } else {
+            for (int i = 0; i < n; i++) sizes_p[i] = minsv[i];
+        }
+    } else if (available >= total_min_rigid) {
+        double flex_avail = available - total_min_rigid;
+        double scale = total_min_flex > 0 ? flex_avail / total_min_flex : 0;
+        for (int i = 0; i < n; i++) {
+            if (rigidv[i]) sizes_p[i] = minsv[i];
+            else {
+                double s = floor(minsv[i] * scale);
+                sizes_p[i] = s > 0 ? s : 0;
+            }
+        }
+    } else {
+        double scale = total_min > 0 ? available / total_min : 0;
+        for (int i = 0; i < n; i++) {
+            double s = floor(minsv[i] * scale);
+            sizes_p[i] = s > 0 ? s : 0;
+        }
+    }
+
+    if (g->horizontal) {
+        double cx = px0;
+        for (int i = 0; i < n; i++) {
+            lane_widget *c = base->children[i];
+            double right = cx + sizes_p[i];
+            c->x = cx;
+            c->y = py0;
+            c->w = right - cx;
+            c->h = py1 - py0;
+            cx = right + g->spacing;
+        }
+    } else {
+        double cy = py0;
+        for (int i = 0; i < n; i++) {
+            lane_widget *c = base->children[i];
+            double bottom = cy + sizes_p[i];
+            c->x = px0;
+            c->y = cy;
+            c->w = px1 - px0;
+            c->h = bottom - cy;
+            cy = bottom + g->spacing;
+        }
+    }
+
+    if (sizes_p != sizes_s) free(heap);
+}
+
+void lane_group_draw(lane_group *g, lane_draw *d)
+{
+    if (!g || !d) return;
+    lane_widget *base = g->base;
+    for (int i = 0; i < base->nchildren; i++) {
+        lane_widget *c = base->children[i];
+        if (c->visible && c->draw) c->draw(c, d);
+    }
+}

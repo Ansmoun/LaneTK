@@ -10,6 +10,7 @@ typedef void (*lane_widget_click_fn)(lane_widget *w, double x, double y, void *u
 
 struct lane_widget {
     double x, y, w, h;
+    double min_w, min_h, max_w, max_h;
     int visible;
     lane_widget_draw_fn draw;
     lane_widget_click_fn on_click;
