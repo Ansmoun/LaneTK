@@ -35,6 +35,36 @@ void lane_menu_clear(lane_menu *m)
     m->selected = -1;
 }
 
+void lane_menu_free_deep(lane_menu *m)
+{
+    for (int i = 0; i < m->nitems; i++) {
+        if (m->items[i].submenu) {
+            lane_menu_free_deep(m->items[i].submenu);
+            free(m->items[i].submenu);
+            m->items[i].submenu = NULL;
+        }
+    }
+    lane_menu_free(m);
+}
+
+int lane_menu_add_submenu(lane_menu *m, const char *label, lane_menu *sub)
+{
+    if (lane_menu_add(m, label, NULL, 0, 1) != 0) return -1;
+    m->items[m->nitems - 1].submenu = sub;
+    return 0;
+}
+
+lane_menu *lane_menu_item_submenu(const lane_menu *m, int idx)
+{
+    if (!m || idx < 0 || idx >= m->nitems) return NULL;
+    return m->items[idx].submenu;
+}
+
+int lane_menu_has_submenu(const lane_menu *m, int idx)
+{
+    return lane_menu_item_submenu(m, idx) != NULL;
+}
+
 int lane_menu_add(lane_menu *m, const char *label, const char *accel,
                   int id, int enabled)
 {
@@ -55,6 +85,7 @@ int lane_menu_add(lane_menu *m, const char *label, const char *accel,
     }
     it->id = id;
     it->enabled = enabled;
+    it->submenu = NULL;
     m->nitems++;
     return 0;
 }

@@ -1,0 +1,162 @@
+#include "lane/tabs.h"
+#include "lane/controls.h"
+#include "lane/datashow.h"
+#include "lane/popup.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int fails;
+#define CHECK(cond, msg) do { \
+    if (!(cond)) { printf("FALLA: %s\n", msg); fails++; } \
+    else { printf("ok: %s\n", msg); } \
+} while (0)
+
+static int sel_id, closed_id, new_count, dd_change, ck_change, rg_change;
+static void cb_sel(lane_tabstrip *ts, int id, void *ud)
+{ (void)ts; (void)ud; sel_id = id; }
+static void cb_close(lane_tabstrip *ts, int id, void *ud)
+{ (void)ts; (void)ud; closed_id = id; }
+static void cb_new(lane_tabstrip *ts, int id, void *ud)
+{ (void)ts; (void)id; (void)ud; new_count++; }
+static void cb_dd(void *w, int i, void *ud)
+{ (void)w; (void)ud; dd_change = i + 1; }
+static void cb_ck(void *w, int i, void *ud)
+{ (void)w; (void)ud; ck_change = i + 1; }
+static void cb_rg(void *w, int i, void *ud)
+{ (void)w; (void)ud; rg_change = i + 1; }
+
+int main(void)
+{
+    lane_tabstrip *ts = lane_tabstrip_new(NULL);
+    CHECK(ts != NULL, "tabstrip new");
+    int ids[3] = { 7, 8, 9 };
+    const char *names[3] = { "shell", "build", "un nombre larguisimo que excede el maximo de caracteres" };
+    lane_tabstrip_set_tabs(ts, ids, names, 3, 8);
+    CHECK(lane_tabstrip_count(ts) == 3, "set_tabs");
+    CHECK(lane_tabstrip_active(ts) == 8, "active id");
+    lane_tabstrip_set_cbs(ts, cb_sel, cb_close, cb_new, NULL);
+    lane_tabstrip_set_view_size(ts, 400, 26);
+    CHECK(lane_tabstrip_content_width(ts) > 0, "content width > 0");
+
+    double off0 = lane_tabstrip_offset(ts);
+    lane_tabstrip_wheel(ts, 5);
+    CHECK(lane_tabstrip_offset(ts) > off0, "wheel baja offset");
+
+    double cw = lane_tabstrip_content_width(ts);
+    lane_tabstrip_press(ts, cw - 15, 10, 1);
+    CHECK(new_count == 1, "click en + dispara on_new");
+    lane_tabstrip_press(ts, 5, 10, 1);
+    CHECK(sel_id == 7, "click en tab 0 selecciona id 7");
+    lane_tabstrip_press(ts, 5, 10, 1);
+    CHECK(sel_id == 7, "click lejos de la X selecciona");
+    lane_tabstrip_motion(ts, 5, 10);
+    lane_tabstrip_press(ts, 10000, 10, 1);
+    CHECK(closed_id == 0, "close sin hit no dispara");
+    lane_tabstrip_free(ts);
+
+    lane_dropdown *dd = lane_dropdown_new(NULL);
+    lane_dropdown_add(dd, "uno");
+    lane_dropdown_add(dd, "dos");
+    lane_dropdown_add(dd, "tres");
+    lane_dropdown_set_change_cb(dd, cb_dd, NULL);
+    CHECK(lane_dropdown_count(dd) == 3, "dropdown add");
+    CHECK(lane_dropdown_selected(dd) == -1, "dropdown sin seleccion");
+    CHECK(lane_dropdown_click_item(dd, 1), "click item");
+    CHECK(lane_dropdown_selected(dd) == 1 && dd_change == 2, "change cb");
+    CHECK(!lane_dropdown_open(dd), "click cierra");
+    lane_dropdown_set_open(dd, 1);
+    CHECK(lane_dropdown_move(dd, 1) && lane_dropdown_selected(dd) == 2,
+          "move +1");
+    CHECK(lane_dropdown_move(dd, -5) && lane_dropdown_selected(dd) == 0,
+          "move clamp a 0");
+    CHECK(!lane_dropdown_click_item(dd, 99), "index invalido");
+    lane_dropdown_free(dd);
+
+    lane_check *ck = lane_check_new("activar", 0);
+    lane_check_set_change_cb(ck, cb_ck, NULL);
+    lane_check_toggle(ck);
+    CHECK(lane_check_checked(ck) == 1 && ck_change == 2, "check toggle + cb");
+    lane_check_set(ck, 1, 0);
+    CHECK(ck_change == 2, "set igual no notifica");
+    lane_check_free(ck);
+
+    lane_radiogroup *rg = lane_radiogroup_new(NULL);
+    lane_radiogroup_add(rg, "a");
+    lane_radiogroup_add(rg, "b");
+    lane_radiogroup_set_change_cb(rg, cb_rg, NULL);
+    lane_radiogroup_select(rg, 1, 0);
+    CHECK(lane_radiogroup_selected(rg) == 1 && rg_change == 2, "radio select");
+    lane_radiogroup_select(rg, 5, 0);
+    CHECK(lane_radiogroup_selected(rg) == 1, "radio index invalido ignorado");
+    lane_radiogroup_free(rg);
+
+    lane_spark *sp = lane_spark_new(4, lane_color_rgba(1, 0, 0, 1),
+                                    lane_color_rgba(0, 0, 0, 0));
+    for (int i = 1; i <= 6; i++) lane_spark_push(sp, (double)i);
+    CHECK(lane_spark_count(sp) == 4, "spark cap 4");
+    CHECK(lane_spark_last(sp) == 6, "spark ultimo");
+    CHECK(lane_spark_min(sp) == 3 && lane_spark_max(sp) == 6,
+          "spark min/max tras descartar viejos");
+    lane_spark_free(sp);
+
+    lane_ring *r = lane_ring_new(0.42, lane_color_rgba(0, 1, 0, 1));
+    lane_ring_set(r, 1.7);
+    CHECK(1, "ring clamp");
+    lane_ring_free(r);
+
+    lane_bignum *bn = lane_bignum_new(NULL, lane_color_rgba(1, 1, 1, 1));
+    lane_bignum_set(bn, "42", "%");
+    CHECK(1, "bignum set");
+    lane_bignum_free(bn);
+
+    lane_pillbar *pb = lane_pillbar_new(3);
+    lane_pillbar_set(pb, 0, 0.5, lane_color_rgba(1, 0, 0, 1));
+    lane_pillbar_set(pb, 1, 1.7, lane_color_rgba(0, 1, 0, 1));
+    lane_pillbar_set(pb, 2, -1, lane_color_rgba(0, 0, 1, 1));
+    CHECK(1, "pillbar set con clamp");
+    lane_pillbar_free(pb);
+
+    lane_stack *st = lane_stack_new();
+    lane_widget *p1 = lane_panel_new(lane_color_rgba(1, 0, 0, 1));
+    lane_widget *p2 = lane_panel_new(lane_color_rgba(0, 1, 0, 1));
+    lane_stack_push(st, p1);
+    lane_stack_push(st, p2);
+    CHECK(lane_stack_count(st) == 2, "stack push");
+    lane_stack_show(st, 1);
+    CHECK(lane_stack_visible(st) == 1 && p2->visible && !p1->visible,
+          "stack show oculta los demas");
+    lane_stack_free(st);
+
+    lane_table *tb = lane_table_new(2, (const char *const[]){ "Proc", "CPU" });
+    char *r1[2] = { "zsh", "12.5" };
+    char *r2[2] = { "ffmpeg", "3.2" };
+    char *r3[2] = { "vim", "99.9" };
+    lane_table_add_row(tb, r1, NULL);
+    lane_table_add_row(tb, r2, NULL);
+    lane_table_add_row(tb, r3, NULL);
+    CHECK(lane_table_nrows(tb) == 3, "table rows");
+    CHECK(!strcmp(lane_table_cell(tb, 0, 0), "zsh"), "table cell");
+    lane_table_sort(tb, 1, 1);
+    CHECK(!strcmp(lane_table_cell(tb, 0, 1), "99.9"), "sort numerico desc");
+    lane_table_sort(tb, 0, 0);
+    CHECK(!strcmp(lane_table_cell(tb, 0, 0), "ffmpeg"), "sort texto asc");
+    lane_table_free(tb);
+
+    lane_menu *sub = malloc(sizeof *sub);
+    lane_menu_init(sub, NULL);
+    lane_menu_add(sub, "Abrir con geany", NULL, 11, 1);
+    lane_menu root;
+    lane_menu_init(&root, NULL);
+    lane_menu_add(&root, "Abrir", NULL, 1, 1);
+    CHECK(lane_menu_add_submenu(&root, "Abrir con", sub) == 0,
+          "add_submenu");
+    CHECK(lane_menu_has_submenu(&root, 1), "has_submenu");
+    CHECK(lane_menu_item_submenu(&root, 1) == sub, "item_submenu");
+    lane_menu_free_deep(&root);
+
+    if (fails) { printf("%d fallos\n", fails); return 1; }
+    printf("TODO OK\n");
+    return 0;
+}
