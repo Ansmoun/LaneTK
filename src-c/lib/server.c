@@ -406,7 +406,7 @@ void lane_server_run(lane_server *s)
         n++;
         for (int i = 0; i < LANE_SERVER_MAX_FDS; i++) {
             if (!s->fds[i].active) continue;
-            pfds[n].fd = s->fds[i].id;
+            pfds[n].fd = s->fds[i].fd;
             pfds[n].events = POLLIN;
             map[n] = i;
             n++;
