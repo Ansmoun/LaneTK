@@ -36,6 +36,20 @@ local RESVG_OK = 0
 -- Cache en memoria: "path:WxH" -> surface | false
 local _cache = {}
 
+-- Un SVG de tema de iconos de más de 1 MB es entrada hostil para
+-- resvg: además de tardar, algunos crashean el parseo (segfault del
+-- proceso entero, no capturable desde Lua). Se rechazan antes de
+-- entrar a la FFI; el caller (icons/icon_theme) cae al fallback.
+local MAX_SVG_BYTES = 1024 * 1024
+
+local function file_size(path)
+    local f = io.open(path, "rb")
+    if not f then return nil end
+    local size = f:seek("end")
+    f:close()
+    return size
+end
+
 local function render(path, w, h)
     -- options
     local opt = lib.resvg_options_create()
@@ -126,6 +140,12 @@ function M.load(path, w, h)
     local cached = _cache[key]
     if cached ~= nil then
         return cached or nil
+    end
+    local n = file_size(path)
+    if n and n > MAX_SVG_BYTES then
+        log.warn("svg", "load fallo: %s (demasiado grande: %d bytes)", path, n)
+        _cache[key] = false
+        return nil
     end
     local surf, err = render(path, w, h)
     if not surf then
