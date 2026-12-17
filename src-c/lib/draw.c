@@ -1,0 +1,155 @@
+#include "lane/draw.h"
+
+#include <pango/pangocairo.h>
+#include <stdlib.h>
+#include <string.h>
+
+int lane_color_parse(lane_color *c, const char *hex)
+{
+    if (!hex || hex[0] != '#' || strlen(hex) != 7) return -1;
+    char rs[3] = { hex[1], hex[2], 0 };
+    char gs[3] = { hex[3], hex[4], 0 };
+    char bs[3] = { hex[5], hex[6], 0 };
+    char *end = NULL;
+    long rv = strtol(rs, &end, 16);
+    if (!end || *end) return -1;
+    long gv = strtol(gs, &end, 16);
+    if (!end || *end) return -1;
+    long bv = strtol(bs, &end, 16);
+    if (!end || *end) return -1;
+    c->r = rv / 255.0;
+    c->g = gv / 255.0;
+    c->b = bv / 255.0;
+    c->a = 1.0;
+    return 0;
+}
+
+lane_color lane_color_rgba(double r, double g, double b, double a)
+{
+    lane_color c = { r, g, b, a };
+    return c;
+}
+
+static void lane_draw_setup_pango(lane_draw *d)
+{
+    PangoContext *ctx = pango_cairo_create_context(d->cr);
+    d->layout = pango_layout_new(ctx);
+    g_object_unref(ctx);
+}
+
+int lane_draw_init_image(lane_draw *d, int w, int h)
+{
+    memset(d, 0, sizeof *d);
+    d->w = w;
+    d->h = h;
+    d->surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+    if (cairo_surface_status(d->surface) != CAIRO_STATUS_SUCCESS) return -1;
+    d->cr = cairo_create(d->surface);
+    if (cairo_status(d->cr) != CAIRO_STATUS_SUCCESS) return -1;
+    cairo_set_antialias(d->cr, CAIRO_ANTIALIAS_DEFAULT);
+    lane_draw_setup_pango(d);
+    return 0;
+}
+
+int lane_draw_init_xcb(lane_draw *d, lane_xwin *w)
+{
+    memset(d, 0, sizeof *d);
+    xcb_screen_t *s = w->screen;
+    xcb_visualtype_t *visual = lane_xwin_visual(w);
+    if (!visual) return -1;
+    d->w = s->width_in_pixels;
+    d->h = s->height_in_pixels;
+    d->surface = cairo_xcb_surface_create(w->c, w->win, visual,
+                                          s->width_in_pixels, s->height_in_pixels);
+    if (cairo_surface_status(d->surface) != CAIRO_STATUS_SUCCESS) return -1;
+    d->cr = cairo_create(d->surface);
+    if (cairo_status(d->cr) != CAIRO_STATUS_SUCCESS) return -1;
+    lane_draw_setup_pango(d);
+    return 0;
+}
+
+void lane_draw_finish(lane_draw *d)
+{
+    if (d->layout) {
+        g_object_unref(d->layout);
+        d->layout = NULL;
+    }
+    if (d->cr) {
+        cairo_destroy(d->cr);
+        d->cr = NULL;
+    }
+    if (d->surface) {
+        cairo_surface_destroy(d->surface);
+        d->surface = NULL;
+    }
+}
+
+void lane_draw_flush_xcb(lane_draw *d)
+{
+    cairo_surface_flush(d->surface);
+}
+
+void lane_draw_clear(lane_draw *d, lane_color c)
+{
+    cairo_set_source_rgba(d->cr, c.r, c.g, c.b, c.a);
+    cairo_set_operator(d->cr, CAIRO_OPERATOR_SOURCE);
+    cairo_paint(d->cr);
+    cairo_set_operator(d->cr, CAIRO_OPERATOR_OVER);
+}
+
+void lane_draw_rect(lane_draw *d, double x, double y, double w, double h, lane_color c)
+{
+    cairo_set_source_rgba(d->cr, c.r, c.g, c.b, c.a);
+    cairo_rectangle(d->cr, x, y, w, h);
+    cairo_fill(d->cr);
+}
+
+void lane_draw_rect_outline(lane_draw *d, double x, double y, double w, double h, lane_color c, double lw)
+{
+    cairo_set_source_rgba(d->cr, c.r, c.g, c.b, c.a);
+    cairo_set_line_width(d->cr, lw);
+    cairo_rectangle(d->cr, x + lw / 2, y + lw / 2, w - lw, h - lw);
+    cairo_stroke(d->cr);
+}
+
+void lane_draw_line(lane_draw *d, double x1, double y1, double x2, double y2, lane_color c, double lw)
+{
+    cairo_set_source_rgba(d->cr, c.r, c.g, c.b, c.a);
+    cairo_set_line_width(d->cr, lw);
+    cairo_move_to(d->cr, x1, y1);
+    cairo_line_to(d->cr, x2, y2);
+    cairo_stroke(d->cr);
+}
+
+void lane_draw_set_font(lane_draw *d, const char *font_desc)
+{
+    if (font_desc) {
+        PangoFontDescription *fd = pango_font_description_from_string(font_desc);
+        pango_layout_set_font_description(d->layout, fd);
+        pango_font_description_free(fd);
+    }
+}
+
+void lane_draw_text(lane_draw *d, double x, double y, const char *font_desc, lane_color c, const char *text)
+{
+    lane_draw_set_font(d, font_desc);
+    pango_layout_set_text(d->layout, text ? text : "", -1);
+    cairo_set_source_rgba(d->cr, c.r, c.g, c.b, c.a);
+    cairo_move_to(d->cr, x, y);
+    pango_cairo_show_layout(d->cr, d->layout);
+}
+
+void lane_draw_text_extent(lane_draw *d, const char *font_desc, const char *text, double *w, double *h)
+{
+    lane_draw_set_font(d, font_desc);
+    pango_layout_set_text(d->layout, text ? text : "", -1);
+    int pw = 0, ph = 0;
+    pango_layout_get_pixel_size(d->layout, &pw, &ph);
+    if (w) *w = pw;
+    if (h) *h = ph;
+}
+
+void lane_draw_text_width(lane_draw *d, const char *font_desc, const char *text, double *w)
+{
+    lane_draw_text_extent(d, font_desc, text, w, NULL);
+}

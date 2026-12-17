@@ -8,20 +8,25 @@ SRC := \
 	lib/fdutil.c \
 	lib/ipc.c \
 	lib/loop.c \
-	lib/xwin.c
+	lib/xwin.c \
+	lib/draw.c \
+	lib/widget.c \
+	lib/golden.c
 
 CFLAGS ?= -std=c11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -Werror -fanalyzer \
 	-fstack-protector-strong -D_FORTIFY_SOURCE=2
+PANGO_CFLAGS := $(shell pkg-config --cflags pangocairo)
+PANGO_LIBS := $(shell pkg-config --libs pangocairo)
 SAN := -fsanitize=address,undefined
-LDLIBS := -lxcb
+LDLIBS := -lxcb $(PANGO_LIBS)
 
-TESTS := test_util test_ipc test_loop test_xwin
+TESTS := test_util test_ipc test_loop test_xwin test_draw
 
 all: $(TESTS:%=build/%)
 
 build/%: tests/%.c $(SRC) $(wildcard include/lane/*.h)
 	@mkdir -p build
-	$(CC) $(CFLAGS) $(SAN) -Iinclude $< $(SRC) $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(SAN) $(PANGO_CFLAGS) -Iinclude $< $(SRC) $(LDLIBS) -o $@
 
 test: all
 	./build/test_util
@@ -32,6 +37,7 @@ test: all
 	else \
 		./build/test_xwin; \
 	fi
+	@ASAN_OPTIONS=detect_leaks=0 ./build/test_draw --golden-dir tests/goldens
 
 clean:
 	rm -rf build

@@ -11,6 +11,7 @@ typedef struct {
 
 int lane_xwin_open(lane_xwin *w, const char *disp);
 int lane_xwin_fd(lane_xwin *w);
+xcb_visualtype_t *lane_xwin_visual(lane_xwin *w);
 void lane_xwin_close(lane_xwin *w);
 
 #endif

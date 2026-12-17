@@ -1,0 +1,38 @@
+#ifndef LANE_DRAW_H
+#define LANE_DRAW_H
+
+#include <cairo/cairo.h>
+#include <cairo/cairo-xcb.h>
+#include <pango/pango-layout.h>
+#include "lane/xwin.h"
+
+typedef struct {
+    double r, g, b, a;
+} lane_color;
+
+typedef struct {
+    cairo_surface_t *surface;
+    cairo_t *cr;
+    PangoLayout *layout;
+    int w, h;
+} lane_draw;
+
+int lane_color_parse(lane_color *c, const char *hex);
+lane_color lane_color_rgba(double r, double g, double b, double a);
+
+int lane_draw_init_image(lane_draw *d, int w, int h);
+int lane_draw_init_xcb(lane_draw *d, lane_xwin *w);
+void lane_draw_finish(lane_draw *d);
+void lane_draw_flush_xcb(lane_draw *d);
+
+void lane_draw_clear(lane_draw *d, lane_color c);
+void lane_draw_rect(lane_draw *d, double x, double y, double w, double h, lane_color c);
+void lane_draw_rect_outline(lane_draw *d, double x, double y, double w, double h, lane_color c, double lw);
+void lane_draw_line(lane_draw *d, double x1, double y1, double x2, double y2, lane_color c, double lw);
+
+void lane_draw_set_font(lane_draw *d, const char *font_desc);
+void lane_draw_text(lane_draw *d, double x, double y, const char *font_desc, lane_color c, const char *text);
+void lane_draw_text_extent(lane_draw *d, const char *font_desc, const char *text, double *w, double *h);
+void lane_draw_text_width(lane_draw *d, const char *font_desc, const char *text, double *w);
+
+#endif

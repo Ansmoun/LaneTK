@@ -39,6 +39,18 @@ int lane_xwin_fd(lane_xwin *w)
     return xcb_get_file_descriptor(w->c);
 }
 
+xcb_visualtype_t *lane_xwin_visual(lane_xwin *w)
+{
+    xcb_depth_iterator_t dit = xcb_screen_allowed_depths_iterator(w->screen);
+    for (; dit.rem; xcb_depth_next(&dit)) {
+        xcb_visualtype_iterator_t vit = xcb_depth_visuals_iterator(dit.data);
+        for (; vit.rem; xcb_visualtype_next(&vit)) {
+            if (vit.data->visual_id == w->screen->root_visual) return vit.data;
+        }
+    }
+    return NULL;
+}
+
 void lane_xwin_close(lane_xwin *w)
 {
     if (w->c) {

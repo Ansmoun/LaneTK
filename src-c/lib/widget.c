@@ -1,0 +1,186 @@
+#include "lane/widget.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    lane_color bg;
+} panel_data;
+
+typedef struct {
+    char *font_desc;
+    lane_color color;
+    char *text;
+} label_data;
+
+typedef struct {
+    char *font_desc;
+    lane_color bg;
+    lane_color fg;
+    char *text;
+} button_data;
+
+lane_widget *lane_widget_new(lane_widget_draw_fn draw)
+{
+    lane_widget *w = calloc(1, sizeof *w);
+    if (!w) return NULL;
+    w->visible = 1;
+    w->draw = draw;
+    return w;
+}
+
+void lane_widget_free(lane_widget *w)
+{
+    if (!w) return;
+    for (int i = 0; i < w->nchildren; i++) lane_widget_free(w->children[i]);
+    free(w->children);
+    if (w->destroy) {
+        w->destroy(w);
+    } else {
+        free(w->ud);
+    }
+    free(w);
+}
+
+void lane_widget_add_child(lane_widget *parent, lane_widget *child)
+{
+    if (!parent || !child) return;
+    if (parent->nchildren == parent->capchildren) {
+        int cap = parent->capchildren ? parent->capchildren * 2 : 4;
+        lane_widget **nc = realloc(parent->children, (size_t)cap * sizeof *nc);
+        if (!nc) return;
+        parent->children = nc;
+        parent->capchildren = cap;
+    }
+    parent->children[parent->nchildren++] = child;
+}
+
+lane_widget *lane_widget_hit(lane_widget *w, double x, double y)
+{
+    if (!w || !w->visible) return NULL;
+    if (x < w->x || y < w->y || x >= w->x + w->w || y >= w->y + w->h) return NULL;
+    for (int i = w->nchildren - 1; i >= 0; i--) {
+        lane_widget *hit = lane_widget_hit(w->children[i], x, y);
+        if (hit) return hit;
+    }
+    return w;
+}
+
+int lane_widget_click(lane_widget *root, double x, double y)
+{
+    lane_widget *hit = lane_widget_hit(root, x, y);
+    if (!hit || !hit->on_click) return 0;
+    hit->on_click(hit, x, y, hit->cud);
+    return 1;
+}
+
+void lane_widget_render(lane_widget *root, lane_draw *d)
+{
+    if (!root || !root->visible) return;
+    if (root->draw) root->draw(root, d);
+    for (int i = 0; i < root->nchildren; i++) lane_widget_render(root->children[i], d);
+}
+
+static void panel_draw(lane_widget *w, lane_draw *d)
+{
+    panel_data *pd = w->ud;
+    lane_draw_rect(d, w->x, w->y, w->w, w->h, pd->bg);
+}
+
+lane_widget *lane_panel_new(lane_color bg)
+{
+    lane_widget *w = lane_widget_new(panel_draw);
+    if (!w) return NULL;
+    panel_data *pd = calloc(1, sizeof *pd);
+    if (!pd) {
+        free(w);
+        return NULL;
+    }
+    pd->bg = bg;
+    w->ud = pd;
+    return w;
+}
+
+static void label_draw(lane_widget *w, lane_draw *d)
+{
+    label_data *ld = w->ud;
+    lane_draw_text(d, w->x, w->y, ld->font_desc, ld->color, ld->text);
+}
+
+static void label_destroy(lane_widget *w)
+{
+    label_data *ld = w->ud;
+    free(ld->font_desc);
+    free(ld->text);
+    free(ld);
+}
+
+lane_widget *lane_label_new(const char *font_desc, lane_color color, const char *text)
+{
+    lane_widget *w = lane_widget_new(label_draw);
+    if (!w) return NULL;
+    label_data *ld = calloc(1, sizeof *ld);
+    if (!ld) {
+        free(w);
+        return NULL;
+    }
+    ld->font_desc = font_desc ? strdup(font_desc) : NULL;
+    ld->color = color;
+    ld->text = strdup(text ? text : "");
+    w->ud = ld;
+    w->destroy = label_destroy;
+    return w;
+}
+
+void lane_label_set_text(lane_widget *label, const char *text)
+{
+    label_data *ld = label->ud;
+    char *nt = strdup(text ? text : "");
+    if (!nt) return;
+    free(ld->text);
+    ld->text = nt;
+}
+
+const char *lane_label_get_text(lane_widget *label)
+{
+    return ((label_data *)label->ud)->text;
+}
+
+static void button_draw(lane_widget *w, lane_draw *d)
+{
+    button_data *bd = w->ud;
+    lane_draw_rect(d, w->x, w->y, w->w, w->h, bd->bg);
+    double tw = 0, th = 0;
+    lane_draw_text_extent(d, bd->font_desc, bd->text, &tw, &th);
+    double tx = w->x + (w->w - tw) / 2;
+    double ty = w->y + (w->h - th) / 2;
+    lane_draw_text(d, tx, ty, bd->font_desc, bd->fg, bd->text);
+}
+
+static void button_destroy(lane_widget *w)
+{
+    button_data *bd = w->ud;
+    free(bd->font_desc);
+    free(bd->text);
+    free(bd);
+}
+
+lane_widget *lane_button_new(lane_color bg, lane_color fg, const char *font_desc, const char *text, lane_widget_click_fn cb, void *ud)
+{
+    lane_widget *w = lane_widget_new(button_draw);
+    if (!w) return NULL;
+    button_data *bd = calloc(1, sizeof *bd);
+    if (!bd) {
+        free(w);
+        return NULL;
+    }
+    bd->font_desc = font_desc ? strdup(font_desc) : NULL;
+    bd->bg = bg;
+    bd->fg = fg;
+    bd->text = strdup(text ? text : "");
+    w->ud = bd;
+    w->destroy = button_destroy;
+    w->on_click = cb;
+    w->cud = ud;
+    return w;
+}
