@@ -30,7 +30,7 @@ lane_color lane_color_rgba(double r, double g, double b, double a)
     return c;
 }
 
-static void lane_draw_setup_pango(lane_draw *d)
+void lane_draw_setup_pango(lane_draw *d)
 {
     PangoContext *ctx = pango_cairo_create_context(d->cr);
     d->layout = pango_layout_new(ctx);

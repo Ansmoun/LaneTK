@@ -1,0 +1,58 @@
+#ifndef LANE_SERVER_H
+#define LANE_SERVER_H
+
+#include <xcb/xcb.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct lane_server lane_server;
+typedef struct lane_win lane_win;
+
+typedef void (*lane_server_timer_cb)(lane_server *s, void *ud);
+typedef void (*lane_server_fd_cb)(lane_server *s, int fd, void *ud);
+typedef void (*lane_server_trigger_cb)(lane_server *s, const char *cmd,
+                                       void *ud);
+typedef void (*lane_server_root_ev_cb)(lane_server *s, int etype,
+                                       xcb_generic_event_t *ev, void *ud);
+
+lane_server *lane_server_open(const char *disp);
+void lane_server_free(lane_server *s);
+
+xcb_connection_t *lane_server_conn(const lane_server *s);
+xcb_screen_t *lane_server_screen(const lane_server *s);
+xcb_visualtype_t *lane_server_visual(lane_server *s);
+int lane_server_fd(const lane_server *s);
+xcb_window_t lane_server_root(const lane_server *s);
+xcb_atom_t lane_server_atom(lane_server *s, const char *name);
+
+void lane_server_add_window(lane_server *s, lane_win *w);
+void lane_server_remove_window(lane_server *s, lane_win *w);
+int lane_server_window_count(const lane_server *s);
+
+void lane_server_block_input(lane_server *s, int ms);
+int lane_server_input_blocked(const lane_server *s);
+
+int lane_server_add_timer(lane_server *s, int delay_ms, int one_shot,
+                          lane_server_timer_cb cb, void *ud);
+void lane_server_del_timer(lane_server *s, int id);
+void lane_server_cancel_all_timers(lane_server *s);
+
+int lane_server_add_fd(lane_server *s, int fd, lane_server_fd_cb cb,
+                       void *ud);
+void lane_server_del_fd(lane_server *s, int handle);
+
+void lane_server_watch_trigger(lane_server *s, const char *path,
+                               lane_server_trigger_cb cb, void *ud);
+void lane_server_on_root_event(lane_server *s, lane_server_root_ev_cb cb,
+                               void *ud);
+
+void lane_server_stop(lane_server *s);
+void lane_server_run(lane_server *s);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

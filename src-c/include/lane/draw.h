@@ -21,6 +21,7 @@ int lane_color_parse(lane_color *c, const char *hex);
 lane_color lane_color_rgba(double r, double g, double b, double a);
 
 int lane_draw_init_image(lane_draw *d, int w, int h);
+void lane_draw_setup_pango(lane_draw *d);
 int lane_draw_init_xcb(lane_draw *d, lane_xwin *w);
 void lane_draw_finish(lane_draw *d);
 void lane_draw_flush_xcb(lane_draw *d);
