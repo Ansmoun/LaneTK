@@ -13,6 +13,8 @@ SRC := \
 	lib/widget.c \
 	lib/textarea.c \
 	lib/popup.c \
+	lib/scroll.c \
+	lib/entry.c \
 	lib/svg.c \
 	lib/golden.c
 
@@ -23,7 +25,7 @@ PANGO_LIBS := $(shell pkg-config --libs pangocairo)
 SAN := -fsanitize=address,undefined
 LDLIBS := -lxcb $(PANGO_LIBS) -ldl -lpthread -lm
 
-TESTS := test_util test_ipc test_loop test_xwin test_draw test_widget test_svg
+TESTS := test_util test_ipc test_loop test_xwin test_draw test_widget test_svg test_scroll test_entry
 
 all: $(TESTS:%=build/%)
 
@@ -36,6 +38,8 @@ test: all
 	./build/test_ipc
 	./build/test_loop
 	./build/test_widget
+	./build/test_scroll
+	./build/test_entry
 	./build/test_svg
 	@if command -v xvfb-run >/dev/null 2>&1; then \
 		xvfb-run -a ./build/test_xwin; \
