@@ -106,6 +106,27 @@ need_one_of() {
 
 echo "==> LaneTK — instalación en $PREFIX"
 echo "    Origen: $SRC"
+
+# Estado git del checkout: el caso "instalo pero me faltan módulos
+# nuevos" casi siempre es un checkout viejo o en otra rama, y git pull
+# sobre esa rama dice "Ya está actualizado" sin traer main. Mostrarlo
+# hace el problema visible en cada instalación.
+if [ -d "$SRC/.git" ] || git -C "$SRC" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    BRANCH=$(git -C "$SRC" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "?")
+    TIP=$(git -C "$SRC" log --oneline -1 2>/dev/null || echo "?")
+    echo "    Git:     $BRANCH @ $TIP"
+    BEHIND=""
+    if git -C "$SRC" fetch origin main --quiet >/dev/null 2>&1; then
+        BEHIND=$(git -C "$SRC" rev-list --count HEAD..FETCH_HEAD 2>/dev/null || echo 0)
+    fi
+    case "$BEHIND" in
+        ''|0) ;;
+        *)
+            echo "    AVISO:   el checkout está $BEHIND commits atrás de origin/main."
+            echo "             Si estás en otra rama: git checkout main && git pull"
+            ;;
+    esac
+fi
 echo
 
 echo "==> Verificando dependencias"
