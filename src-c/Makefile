@@ -41,6 +41,7 @@ SRC := \
 	lib/button.c \
 	lib/cardbutton.c \
 	lib/menutree.c \
+	lib/contextmenu.c \
 	lib/tabsbar.c \
 	lib/tabbedpanel.c \
 	lib/icon.c \
@@ -56,7 +57,7 @@ PANGO_LIBS := $(shell pkg-config --libs pangocairo)
 SAN := -fsanitize=address,undefined
 LDLIBS := -lxcb $(PANGO_LIBS) -ldl -lpthread -lm
 
-TESTS := test_util test_ipc test_loop test_xwin test_draw test_widget test_svg test_scroll test_entry test_theme test_icons test_widgets2 test_text test_widgets3 test_widgets4 test_widgets5 test_widgets6 test_widgets7 test_widgets8 test_widgets9 test_widgets10
+TESTS := test_util test_ipc test_loop test_xwin test_draw test_widget test_svg test_scroll test_entry test_theme test_icons test_widgets2 test_text test_widgets3 test_widgets4 test_widgets5 test_widgets6 test_widgets7 test_widgets8 test_widgets9 test_widgets10 test_widgets11
 
 all: $(TESTS:%=build/%)
 
@@ -83,6 +84,7 @@ test: all
 	@ASAN_OPTIONS=detect_leaks=0 ./build/test_widgets8
 	@ASAN_OPTIONS=detect_leaks=0 ./build/test_widgets9
 	@ASAN_OPTIONS=detect_leaks=0 ./build/test_widgets10
+	@ASAN_OPTIONS=detect_leaks=0 ./build/test_widgets11
 	./build/test_svg
 	@if command -v xvfb-run >/dev/null 2>&1; then \
 		xvfb-run -a ./build/test_xwin; \

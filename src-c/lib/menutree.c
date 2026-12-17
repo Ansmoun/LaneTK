@@ -84,6 +84,11 @@ void lane_mt_item_set_bold(lane_mt_item *it, int bold)
     if (it) it->bold = bold;
 }
 
+void lane_mt_item_set_header(lane_mt_item *it, int header)
+{
+    if (it) it->header = header;
+}
+
 void lane_mt_item_set_enabled(lane_mt_item *it, int enabled)
 {
     if (it) it->enabled = enabled;

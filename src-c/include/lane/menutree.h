@@ -12,6 +12,7 @@ typedef struct lane_mt_menu lane_mt_menu;
 typedef struct lane_mt_item {
     char *label;
     int sep;
+    int header;
     int bold;
     int enabled;
     int id;
@@ -53,6 +54,7 @@ void lane_mt_menu_free(lane_mt_menu *mm);
 lane_mt_item *lane_mt_add(lane_mt_menu *mm, const char *label, int id);
 lane_mt_item *lane_mt_add_sep(lane_mt_menu *mm);
 void lane_mt_item_set_bold(lane_mt_item *it, int bold);
+void lane_mt_item_set_header(lane_mt_item *it, int header);
 void lane_mt_item_set_enabled(lane_mt_item *it, int enabled);
 void lane_mt_item_set_color(lane_mt_item *it, lane_color c);
 lane_mt_menu *lane_mt_item_submenu(lane_mt_item *it);
