@@ -357,6 +357,15 @@ xcb_window_t lane_win_id(const lane_win *w) { return w ? w->id : XCB_NONE; }
 lane_server *lane_win_server(const lane_win *w) { return w ? w->srv : NULL; }
 int lane_win_is_destroyed(const lane_win *w) { return w ? w->destroyed : 1; }
 
+void lane_win_geometry(const lane_win *w, int *x, int *y, int *ow, int *oh)
+{
+    if (!w) return;
+    if (x) *x = w->x;
+    if (y) *y = w->y;
+    if (ow) *ow = w->w;
+    if (oh) *oh = w->h;
+}
+
 void lane_win_set_root(lane_win *w, lane_widget *root)
 {
     if (!w) return;
@@ -559,9 +568,60 @@ void lane_win_shape_rounded(lane_win *w, double radius, int pass_input)
         win_shape_rects(w, XCB_SHAPE_SK_BOUNDING, rects, n);
         free(rects);
     }
-    if (pass_input) {
+    if (pass_input == 1) {
         xcb_rectangle_t none = { 0, 0, 0, 0 };
         win_shape_rects(w, XCB_SHAPE_SK_INPUT, &none, 1);
+    } else if (pass_input == 2) {
+        int r2i = (int)radius;
+        if (r2i > ih / 2) r2i = ih / 2;
+        if (r2i > iw / 2) r2i = iw / 2;
+        if (r2i <= 0) {
+            xcb_rectangle_t full = { 0, 0, (uint16_t)iw, (uint16_t)ih };
+            win_shape_rects(w, XCB_SHAPE_SK_INPUT, &full, 1);
+        } else {
+            int cap2 = 2 * r2i + 3;
+            xcb_rectangle_t *rects2 = malloc((size_t)cap2 * sizeof *rects2);
+            if (rects2) {
+                int n2 = 0;
+                int rr2 = r2i * r2i;
+                for (int y = 0; y < r2i && n2 < cap2; y++) {
+                    int dy = r2i - y - 1;
+                    int sq = rr2 - dy * dy;
+                    int cut = sq > 0
+                                  ? r2i - (int)(sqrt((double)sq) + 0.5)
+                                  : 0;
+                    if (cut < 0) cut = 0;
+                    rects2[n2].x = (short)cut;
+                    rects2[n2].y = (short)y;
+                    rects2[n2].width = (uint16_t)(iw - 2 * cut);
+                    rects2[n2].height = 1;
+                    n2++;
+                }
+                int flat2 = ih - 2 * r2i;
+                if (flat2 > 0 && n2 < cap2) {
+                    rects2[n2].x = 0;
+                    rects2[n2].y = (short)r2i;
+                    rects2[n2].width = (uint16_t)iw;
+                    rects2[n2].height = (uint16_t)flat2;
+                    n2++;
+                }
+                for (int y = ih - r2i; y < ih && n2 < cap2; y++) {
+                    int dy = y - (ih - r2i);
+                    int sq = rr2 - dy * dy;
+                    int cut = sq > 0
+                                  ? r2i - (int)(sqrt((double)sq) + 0.5)
+                                  : 0;
+                    if (cut < 0) cut = 0;
+                    rects2[n2].x = (short)cut;
+                    rects2[n2].y = (short)y;
+                    rects2[n2].width = (uint16_t)(iw - 2 * cut);
+                    rects2[n2].height = 1;
+                    n2++;
+                }
+                win_shape_rects(w, XCB_SHAPE_SK_INPUT, rects2, n2);
+                free(rects2);
+            }
+        }
     }
     xcb_flush(w->c);
 }
@@ -681,6 +741,7 @@ static void win_decode_key(lane_win *w, const xcb_key_press_event_t *ev,
     if (!w->xkb_state) return;
     xkb_state_update_mask(w->xkb_state, ev->state, 0, 0, 0, 0, 0);
     xkb_keysym_t sym = xkb_state_key_get_one_sym(w->xkb_state, ev->detail);
+    k->keysym = (uint32_t)sym;
     if (sym != XKB_KEY_NoSymbol)
         xkb_keysym_get_name(sym, k->name, sizeof k->name);
     xkb_state_key_get_utf8(w->xkb_state, ev->detail, k->text,

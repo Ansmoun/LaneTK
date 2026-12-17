@@ -158,6 +158,12 @@ int lane_server_window_count(const lane_server *s)
     return s ? s->nwindows : 0;
 }
 
+lane_win *lane_server_window_at(lane_server *s, int idx)
+{
+    if (!s || idx < 0 || idx >= s->nwindows) return NULL;
+    return s->windows[idx];
+}
+
 void lane_server_block_input(lane_server *s, int ms)
 {
     if (!s) return;
@@ -168,6 +174,18 @@ int lane_server_input_blocked(const lane_server *s)
 {
     if (!s || s->input_blocked_until == 0) return 0;
     return srv_now_ms() < s->input_blocked_until;
+}
+
+int lane_server_query_pointer(lane_server *s, int *root_x, int *root_y)
+{
+    if (!s || !s->screen) return -1;
+    xcb_query_pointer_cookie_t ck = xcb_query_pointer(s->c, s->screen->root);
+    xcb_query_pointer_reply_t *r = xcb_query_pointer_reply(s->c, ck, NULL);
+    if (!r) return -1;
+    if (root_x) *root_x = r->root_x;
+    if (root_y) *root_y = r->root_y;
+    free(r);
+    return 0;
 }
 
 int lane_server_add_timer(lane_server *s, int delay_ms, int one_shot,

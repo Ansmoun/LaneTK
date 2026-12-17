@@ -28,6 +28,7 @@ typedef struct {
     int keycode;
     unsigned mods;
     int pressed;
+    uint32_t keysym;
     char text[16];
     char name[64];
 } lane_key;
@@ -75,6 +76,7 @@ void lane_win_free(lane_win *w);
 xcb_window_t lane_win_id(const lane_win *w);
 lane_server *lane_win_server(const lane_win *w);
 int lane_win_is_destroyed(const lane_win *w);
+void lane_win_geometry(const lane_win *w, int *x, int *y, int *ow, int *oh);
 
 void lane_win_set_root(lane_win *w, lane_widget *root);
 void lane_win_set_click_interceptor(lane_win *w, lane_win_interceptor_fn fn,
@@ -90,6 +92,8 @@ void lane_win_restore_input_focus(lane_win *w);
 void lane_win_close(lane_win *w, const char *reason);
 
 void lane_win_dispatch(lane_win *w, int etype, xcb_generic_event_t *ev);
+/* pass_input: 0 = input sin tocar, 1 = input vacio (pass-through),
+ * 2 = input redondeado igual al bounding. */
 void lane_win_shape_rounded(lane_win *w, double radius, int pass_input);
 void lane_win_grab_pointer(lane_win *w);
 void lane_win_ungrab_pointer(lane_win *w);

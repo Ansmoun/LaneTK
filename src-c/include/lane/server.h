@@ -30,9 +30,11 @@ xcb_atom_t lane_server_atom(lane_server *s, const char *name);
 void lane_server_add_window(lane_server *s, lane_win *w);
 void lane_server_remove_window(lane_server *s, lane_win *w);
 int lane_server_window_count(const lane_server *s);
+lane_win *lane_server_window_at(lane_server *s, int idx);
 
 void lane_server_block_input(lane_server *s, int ms);
 int lane_server_input_blocked(const lane_server *s);
+int lane_server_query_pointer(lane_server *s, int *root_x, int *root_y);
 
 int lane_server_add_timer(lane_server *s, int delay_ms, int one_shot,
                           lane_server_timer_cb cb, void *ud);

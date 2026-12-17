@@ -11,6 +11,10 @@ SRC := \
 	lib/xwin.c \
 	lib/server.c \
 	lib/window.c \
+	lib/tooltip.c \
+	lib/prompt.c \
+	lib/popover.c \
+	lib/textpopup.c \
 	lib/draw.c \
 	lib/widget.c \
 	lib/textarea.c \
@@ -59,7 +63,7 @@ PANGO_LIBS := $(shell pkg-config --libs pangocairo)
 SAN := -fsanitize=address,undefined
 LDLIBS := -lxcb -lxcb-icccm -lxkbcommon $(PANGO_LIBS) -ldl -lpthread -lm
 
-TESTS := test_util test_ipc test_loop test_xwin test_server test_draw test_widget test_svg test_scroll test_entry test_theme test_icons test_widgets2 test_text test_widgets3 test_widgets4 test_widgets5 test_widgets6 test_widgets7 test_widgets8 test_widgets9 test_widgets10 test_widgets11
+TESTS := test_util test_ipc test_loop test_xwin test_server test_popups test_draw test_widget test_svg test_scroll test_entry test_theme test_icons test_widgets2 test_text test_widgets3 test_widgets4 test_widgets5 test_widgets6 test_widgets7 test_widgets8 test_widgets9 test_widgets10 test_widgets11
 
 all: $(TESTS:%=build/%)
 
@@ -91,9 +95,11 @@ test: all
 	@if command -v xvfb-run >/dev/null 2>&1; then \
 		xvfb-run -a ./build/test_xwin; \
 		ASAN_OPTIONS=detect_leaks=0 xvfb-run -a ./build/test_server; \
+		ASAN_OPTIONS=detect_leaks=0 xvfb-run -a ./build/test_popups; \
 	else \
 		./build/test_xwin; \
 		ASAN_OPTIONS=detect_leaks=0 ./build/test_server; \
+		ASAN_OPTIONS=detect_leaks=0 ./build/test_popups; \
 	fi
 	@ASAN_OPTIONS=detect_leaks=0 ./build/test_draw --golden-dir tests/goldens
 
