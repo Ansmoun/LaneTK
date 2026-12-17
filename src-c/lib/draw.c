@@ -112,6 +112,37 @@ void lane_draw_rect_outline(lane_draw *d, double x, double y, double w, double h
     cairo_stroke(d->cr);
 }
 
+static void rounded_path(cairo_t *cr, double x, double y, double w, double h, double r)
+{
+    if (r * 2.0 > w) r = w / 2.0;
+    if (r * 2.0 > h) r = h / 2.0;
+    cairo_new_path(cr);
+    cairo_arc(cr, x + w - r, y + r, r, -1.5707963267948966, 0);
+    cairo_arc(cr, x + w - r, y + h - r, r, 0, 1.5707963267948966);
+    cairo_arc(cr, x + r, y + h - r, r, 1.5707963267948966, 3.14159265358979323846);
+    cairo_arc(cr, x + r, y + r, r, 3.14159265358979323846, 4.71238898038469);
+    cairo_close_path(cr);
+}
+
+void lane_draw_rounded_rect(lane_draw *d, double x, double y, double w, double h, double r, lane_color c)
+{
+    cairo_save(d->cr);
+    cairo_set_source_rgba(d->cr, c.r, c.g, c.b, c.a);
+    rounded_path(d->cr, x, y, w, h, r);
+    cairo_fill(d->cr);
+    cairo_restore(d->cr);
+}
+
+void lane_draw_rounded_rect_outline(lane_draw *d, double x, double y, double w, double h, double r, lane_color c, double lw)
+{
+    cairo_save(d->cr);
+    cairo_set_source_rgba(d->cr, c.r, c.g, c.b, c.a);
+    cairo_set_line_width(d->cr, lw);
+    rounded_path(d->cr, x, y, w, h, r);
+    cairo_stroke(d->cr);
+    cairo_restore(d->cr);
+}
+
 void lane_draw_line(lane_draw *d, double x1, double y1, double x2, double y2, lane_color c, double lw)
 {
     cairo_set_source_rgba(d->cr, c.r, c.g, c.b, c.a);

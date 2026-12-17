@@ -24,6 +24,9 @@ SRC := \
 	lib/text.c \
 	lib/group.c \
 	lib/rows.c \
+	lib/card.c \
+	lib/pills.c \
+	lib/pillrow.c \
 	lib/icon.c \
 	lib/avatar.c \
 	lib/kv.c \
@@ -37,7 +40,7 @@ PANGO_LIBS := $(shell pkg-config --libs pangocairo)
 SAN := -fsanitize=address,undefined
 LDLIBS := -lxcb $(PANGO_LIBS) -ldl -lpthread -lm
 
-TESTS := test_util test_ipc test_loop test_xwin test_draw test_widget test_svg test_scroll test_entry test_theme test_icons test_widgets2 test_text test_widgets3
+TESTS := test_util test_ipc test_loop test_xwin test_draw test_widget test_svg test_scroll test_entry test_theme test_icons test_widgets2 test_text test_widgets3 test_widgets4
 
 all: $(TESTS:%=build/%)
 
@@ -57,6 +60,7 @@ test: all
 	./build/test_widgets2
 	@ASAN_OPTIONS=detect_leaks=0 ./build/test_text
 	@ASAN_OPTIONS=detect_leaks=0 ./build/test_widgets3
+	@ASAN_OPTIONS=detect_leaks=0 ./build/test_widgets4
 	./build/test_svg
 	@if command -v xvfb-run >/dev/null 2>&1; then \
 		xvfb-run -a ./build/test_xwin; \

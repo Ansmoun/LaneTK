@@ -28,6 +28,8 @@ void lane_draw_flush_xcb(lane_draw *d);
 void lane_draw_clear(lane_draw *d, lane_color c);
 void lane_draw_rect(lane_draw *d, double x, double y, double w, double h, lane_color c);
 void lane_draw_rect_outline(lane_draw *d, double x, double y, double w, double h, lane_color c, double lw);
+void lane_draw_rounded_rect(lane_draw *d, double x, double y, double w, double h, double r, lane_color c);
+void lane_draw_rounded_rect_outline(lane_draw *d, double x, double y, double w, double h, double r, lane_color c, double lw);
 void lane_draw_line(lane_draw *d, double x1, double y1, double x2, double y2, lane_color c, double lw);
 void lane_draw_surface(lane_draw *d, cairo_surface_t *s,
                        double x, double y, double dw, double dh);
