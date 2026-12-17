@@ -11,6 +11,9 @@ SRC := \
 	lib/xwin.c \
 	lib/draw.c \
 	lib/widget.c \
+	lib/textarea.c \
+	lib/popup.c \
+	lib/svg.c \
 	lib/golden.c
 
 CFLAGS ?= -std=c11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -Werror -fanalyzer \
@@ -18,9 +21,9 @@ CFLAGS ?= -std=c11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -Werror -fanalyzer \
 PANGO_CFLAGS := $(shell pkg-config --cflags pangocairo)
 PANGO_LIBS := $(shell pkg-config --libs pangocairo)
 SAN := -fsanitize=address,undefined
-LDLIBS := -lxcb $(PANGO_LIBS)
+LDLIBS := -lxcb $(PANGO_LIBS) -ldl -lpthread -lm
 
-TESTS := test_util test_ipc test_loop test_xwin test_draw
+TESTS := test_util test_ipc test_loop test_xwin test_draw test_widget test_svg
 
 all: $(TESTS:%=build/%)
 
@@ -32,6 +35,8 @@ test: all
 	./build/test_util
 	./build/test_ipc
 	./build/test_loop
+	./build/test_widget
+	./build/test_svg
 	@if command -v xvfb-run >/dev/null 2>&1; then \
 		xvfb-run -a ./build/test_xwin; \
 	else \

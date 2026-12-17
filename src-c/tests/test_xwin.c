@@ -69,6 +69,34 @@ int main(void)
     lane_xwin bad;
     CHECK(lane_xwin_open(&bad, ":9330") != 0);
 
+    lane_xwin g;
+    if (lane_xwin_open_geom(&g, NULL, 10, 10, 240, 120,
+                            LANE_XWIN_EVENT_INTERACTIVE) == 0) {
+        CHECK(g.w == 240);
+        CHECK(g.h == 120);
+        CHECK(lane_xwin_resize(&g, 300, 200) == 0);
+        CHECK(g.w == 300 && g.h == 200);
+        CHECK(lane_xwin_resize(&g, 0, 0) == -1);
+        CHECK(lane_xwin_set_title(&g, "lane-test") == 0);
+        CHECK(lane_xwin_set_class(&g, "lane-test", "Lane-test") == 0);
+        CHECK(lane_xwin_set_dock(&g, 24) == 0);
+
+        xcb_get_property_cookie_t ck = xcb_get_property(
+            g.c, 0, g.win, XCB_ATOM_WM_NAME, XCB_ATOM_STRING, 0, 64);
+        xcb_get_property_reply_t *pr =
+            xcb_get_property_reply(g.c, ck, NULL);
+        CHECK(pr != NULL);
+        if (pr) {
+            CHECK(pr->value_len == 9);
+            free(pr);
+        }
+
+        lane_xwin_close(&g);
+    } else {
+        fprintf(stderr, "FALLA: open_geom\n");
+        n_fail++;
+    }
+
     if (n_fail) {
         fprintf(stderr, "test_xwin: %d FALLAS\n", n_fail);
         return 1;

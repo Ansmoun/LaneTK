@@ -121,6 +121,22 @@ void lane_draw_line(lane_draw *d, double x1, double y1, double x2, double y2, la
     cairo_stroke(d->cr);
 }
 
+void lane_draw_surface(lane_draw *d, cairo_surface_t *s,
+                       double x, double y, double dw, double dh)
+{
+    if (!s) return;
+    double sw = (double)cairo_image_surface_get_width(s);
+    double sh = (double)cairo_image_surface_get_height(s);
+    if (sw < 1 || sh < 1) return;
+    cairo_save(d->cr);
+    cairo_translate(d->cr, x, y);
+    cairo_scale(d->cr, dw / sw, dh / sh);
+    cairo_set_source_surface(d->cr, s, 0, 0);
+    cairo_set_operator(d->cr, CAIRO_OPERATOR_OVER);
+    cairo_paint(d->cr);
+    cairo_restore(d->cr);
+}
+
 void lane_draw_set_font(lane_draw *d, const char *font_desc)
 {
     if (font_desc) {

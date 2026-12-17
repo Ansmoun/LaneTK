@@ -29,6 +29,8 @@ void lane_draw_clear(lane_draw *d, lane_color c);
 void lane_draw_rect(lane_draw *d, double x, double y, double w, double h, lane_color c);
 void lane_draw_rect_outline(lane_draw *d, double x, double y, double w, double h, lane_color c, double lw);
 void lane_draw_line(lane_draw *d, double x1, double y1, double x2, double y2, lane_color c, double lw);
+void lane_draw_surface(lane_draw *d, cairo_surface_t *s,
+                       double x, double y, double dw, double dh);
 
 void lane_draw_set_font(lane_draw *d, const char *font_desc);
 void lane_draw_text(lane_draw *d, double x, double y, const char *font_desc, lane_color c, const char *text);
