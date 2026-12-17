@@ -36,6 +36,17 @@ lane_barrow *lane_barrow_new(double left_width, double row_height)
     return b;
 }
 
+lane_barrow *lane_barrow_new_motors(double left_width, double row_height)
+{
+    lane_barrow *b = lane_barrow_new(left_width > 0 ? left_width : 40,
+                                     row_height);
+    if (b) {
+        b->pct_width = 0;
+        b->detail_width = 0;
+    }
+    return b;
+}
+
 void lane_barrow_free(lane_barrow *b)
 {
     if (!b) return;

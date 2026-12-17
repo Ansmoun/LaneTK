@@ -35,6 +35,7 @@ struct lane_barrow {
 };
 
 lane_barrow *lane_barrow_new(double left_width, double row_height);
+lane_barrow *lane_barrow_new_motors(double left_width, double row_height);
 void lane_barrow_free(lane_barrow *b);
 
 int lane_barrow_add_row(lane_barrow *b, const char *id, const char *label,
