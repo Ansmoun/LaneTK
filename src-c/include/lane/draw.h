@@ -36,5 +36,18 @@ void lane_draw_set_font(lane_draw *d, const char *font_desc);
 void lane_draw_text(lane_draw *d, double x, double y, const char *font_desc, lane_color c, const char *text);
 void lane_draw_text_extent(lane_draw *d, const char *font_desc, const char *text, double *w, double *h);
 void lane_draw_text_width(lane_draw *d, const char *font_desc, const char *text, double *w);
+void lane_draw_text_ex(lane_draw *d, double x, double y, const char *font_desc,
+                       lane_color c, const char *text, int markup,
+                       double wrap_width);
+void lane_draw_text_extent_ex(lane_draw *d, const char *font_desc,
+                              const char *text, int markup,
+                              double *w, double *h);
+
+void lane_draw_surface_tinted(lane_draw *d, cairo_surface_t *s,
+                              double x, double y, double dw, double dh,
+                              lane_color tint);
+void lane_draw_circle(lane_draw *d, double cx, double cy, double r, lane_color c);
+void lane_draw_circle_clip(lane_draw *d, double cx, double cy, double r);
+cairo_surface_t *lane_draw_load_png(const char *path);
 
 #endif

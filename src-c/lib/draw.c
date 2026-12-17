@@ -169,3 +169,94 @@ void lane_draw_text_width(lane_draw *d, const char *font_desc, const char *text,
 {
     lane_draw_text_extent(d, font_desc, text, w, NULL);
 }
+
+void lane_draw_text_ex(lane_draw *d, double x, double y, const char *font_desc,
+                       lane_color c, const char *text, int markup,
+                       double wrap_width)
+{
+    lane_draw_set_font(d, font_desc);
+    if (markup) {
+        pango_layout_set_markup(d->layout, text ? text : "", -1);
+    } else {
+        pango_layout_set_text(d->layout, text ? text : "", -1);
+    }
+    if (wrap_width > 0) {
+        pango_layout_set_width(d->layout,
+                               (int)(wrap_width * PANGO_SCALE));
+        pango_layout_set_wrap(d->layout, PANGO_WRAP_WORD_CHAR);
+        pango_layout_set_alignment(d->layout, PANGO_ALIGN_LEFT);
+    } else {
+        pango_layout_set_width(d->layout, -1);
+    }
+    cairo_set_source_rgba(d->cr, c.r, c.g, c.b, c.a);
+    cairo_move_to(d->cr, x, y);
+    pango_cairo_show_layout(d->cr, d->layout);
+}
+
+void lane_draw_text_extent_ex(lane_draw *d, const char *font_desc,
+                              const char *text, int markup,
+                              double *w, double *h)
+{
+    lane_draw_set_font(d, font_desc);
+    if (markup) {
+        pango_layout_set_markup(d->layout, text ? text : "", -1);
+    } else {
+        pango_layout_set_text(d->layout, text ? text : "", -1);
+    }
+    int pw = 0, ph = 0;
+    pango_layout_get_pixel_size(d->layout, &pw, &ph);
+    if (w) *w = pw;
+    if (h) *h = ph;
+}
+
+void lane_draw_surface_tinted(lane_draw *d, cairo_surface_t *s,
+                              double x, double y, double dw, double dh,
+                              lane_color tint)
+{
+    if (!s) return;
+    double sw = (double)cairo_image_surface_get_width(s);
+    double sh = (double)cairo_image_surface_get_height(s);
+    if (sw < 1 || sh < 1) return;
+    cairo_save(d->cr);
+    cairo_push_group(d->cr);
+    cairo_translate(d->cr, x, y);
+    cairo_scale(d->cr, dw / sw, dh / sh);
+    cairo_set_source_surface(d->cr, s, 0, 0);
+    cairo_set_operator(d->cr, CAIRO_OPERATOR_OVER);
+    cairo_paint(d->cr);
+    cairo_set_source_rgba(d->cr, tint.r, tint.g, tint.b, tint.a);
+    cairo_set_operator(d->cr, CAIRO_OPERATOR_IN);
+    cairo_paint(d->cr);
+    cairo_pop_group_to_source(d->cr);
+    cairo_set_operator(d->cr, CAIRO_OPERATOR_OVER);
+    cairo_paint(d->cr);
+    cairo_restore(d->cr);
+}
+
+void lane_draw_circle(lane_draw *d, double cx, double cy, double r, lane_color c)
+{
+    cairo_save(d->cr);
+    cairo_set_source_rgba(d->cr, c.r, c.g, c.b, c.a);
+    cairo_new_path(d->cr);
+    cairo_arc(d->cr, cx, cy, r, 0, 2.0 * 3.14159265358979323846);
+    cairo_fill(d->cr);
+    cairo_restore(d->cr);
+}
+
+void lane_draw_circle_clip(lane_draw *d, double cx, double cy, double r)
+{
+    cairo_new_path(d->cr);
+    cairo_arc(d->cr, cx, cy, r, 0, 2.0 * 3.14159265358979323846);
+    cairo_clip(d->cr);
+}
+
+cairo_surface_t *lane_draw_load_png(const char *path)
+{
+    if (!path) return NULL;
+    cairo_surface_t *s = cairo_image_surface_create_from_png(path);
+    if (cairo_surface_status(s) != CAIRO_STATUS_SUCCESS) {
+        cairo_surface_destroy(s);
+        return NULL;
+    }
+    return s;
+}
