@@ -312,6 +312,12 @@ static int srv_process_events(lane_server *s)
         case XCB_LEAVE_NOTIFY:
             wid = ((xcb_enter_notify_event_t *)ev)->event;
             break;
+        case XCB_SELECTION_NOTIFY:
+            wid = ((xcb_selection_notify_event_t *)ev)->requestor;
+            break;
+        case XCB_SELECTION_REQUEST:
+            wid = ((xcb_selection_request_event_t *)ev)->owner;
+            break;
         default:
             break;
         }

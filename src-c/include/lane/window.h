@@ -75,6 +75,7 @@ void lane_win_free(lane_win *w);
 
 xcb_window_t lane_win_id(const lane_win *w);
 lane_server *lane_win_server(const lane_win *w);
+xcb_connection_t *lane_win_conn(const lane_win *w);
 int lane_win_is_destroyed(const lane_win *w);
 void lane_win_geometry(const lane_win *w, int *x, int *y, int *ow, int *oh);
 

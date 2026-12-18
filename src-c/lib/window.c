@@ -1,5 +1,6 @@
 #include "lane/window.h"
 #include "lane/log.h"
+#include "lane/xdnd.h"
 
 #include <dlfcn.h>
 #include <math.h>
@@ -355,6 +356,7 @@ void lane_win_free(lane_win *w)
 
 xcb_window_t lane_win_id(const lane_win *w) { return w ? w->id : XCB_NONE; }
 lane_server *lane_win_server(const lane_win *w) { return w ? w->srv : NULL; }
+xcb_connection_t *lane_win_conn(const lane_win *w) { return w ? w->c : NULL; }
 int lane_win_is_destroyed(const lane_win *w) { return w ? w->destroyed : 1; }
 
 void lane_win_geometry(const lane_win *w, int *x, int *y, int *ow, int *oh)
@@ -841,6 +843,10 @@ void lane_win_dispatch(lane_win *w, int etype, xcb_generic_event_t *ev)
     case XCB_MOTION_NOTIFY: {
         xcb_motion_notify_event_t *mev = (xcb_motion_notify_event_t *)ev;
         double x = mev->event_x, y = mev->event_y;
+        if (lane_xdnd_drag_active()) {
+            lane_xdnd_on_motion(w, mev->root_x, mev->root_y, mev->time);
+            break;
+        }
         if (!w->active) {
             lane_widget *hit = win_hit(w, x, y);
             win_set_hover(w, hit);
@@ -869,6 +875,10 @@ void lane_win_dispatch(lane_win *w, int etype, xcb_generic_event_t *ev)
     case XCB_BUTTON_RELEASE: {
         xcb_button_press_event_t *bev = (xcb_button_press_event_t *)ev;
         double x = bev->event_x, y = bev->event_y;
+        if (lane_xdnd_drag_active()) {
+            lane_xdnd_on_release(w, bev->detail, bev->time);
+            break;
+        }
         if (w->opts.on_mouse_release)
             w->opts.on_mouse_release(w, x, y, bev->detail, bev->state,
                                      w->opts.ud);
@@ -899,9 +909,19 @@ void lane_win_dispatch(lane_win *w, int etype, xcb_generic_event_t *ev)
                                     w->id, XCB_CURRENT_TIME);
                 xcb_flush(w->c);
             }
+        } else {
+            lane_xdnd_on_client_message(w, ev);
         }
         break;
     }
+
+    case XCB_SELECTION_NOTIFY:
+        lane_xdnd_on_selection_notify(w, ev);
+        break;
+
+    case XCB_SELECTION_REQUEST:
+        lane_xdnd_on_selection_request(w, ev);
+        break;
 
     case XCB_MAP_NOTIFY:
         lane_win_damage_all(w);
