@@ -15,6 +15,7 @@ SRC := \
 	lib/prompt.c \
 	lib/popover.c \
 	lib/textpopup.c \
+	lib/osd.c \
 	lib/anim.c \
 	lib/fs.c \
 	lib/inotify.c \
@@ -91,7 +92,7 @@ PANGO_LIBS := $(shell pkg-config --libs pangocairo)
 SAN := -fsanitize=address,undefined
 LDLIBS := -lxcb -lxcb-icccm -lxkbcommon $(PANGO_LIBS) -ldl -lpthread -lm
 
-TESTS := test_util test_ipc test_loop test_xwin test_server test_popups test_anim test_ewmh test_util_sys test_sysproc test_thumbs test_helpers test_data test_intro test_xdnd test_xsettings test_draw test_widget test_svg test_scroll test_entry test_theme test_icons test_widgets2 test_text test_widgets3 test_widgets4 test_widgets5 test_widgets6 test_widgets7 test_widgets8 test_widgets9 test_widgets10 test_widgets11
+TESTS := test_util test_ipc test_loop test_xwin test_server test_popups test_anim test_ewmh test_util_sys test_sysproc test_thumbs test_helpers test_data test_intro test_xdnd test_xsettings test_osd test_draw test_widget test_svg test_scroll test_entry test_theme test_icons test_widgets2 test_text test_widgets3 test_widgets4 test_widgets5 test_widgets6 test_widgets7 test_widgets8 test_widgets9 test_widgets10 test_widgets11
 
 all: $(TESTS:%=build/%)
 
@@ -111,6 +112,7 @@ test: all
 	./build/test_intro
 	ASAN_OPTIONS=detect_leaks=0 xvfb-run -a ./build/test_xdnd
 	ASAN_OPTIONS=detect_leaks=0 xvfb-run -a ./build/test_xsettings
+	ASAN_OPTIONS=detect_leaks=0 xvfb-run -a ./build/test_osd
 	./build/test_ipc
 	./build/test_loop
 	./build/test_widget
