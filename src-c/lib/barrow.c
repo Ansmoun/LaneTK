@@ -11,6 +11,8 @@ lane_barrow *lane_barrow_new(double left_width, double row_height)
     lane_barrow *b = calloc(1, sizeof *b);
     if (!b) return NULL;
     b->base = lane_widget_new(NULL);
+    b->base->anim_kind = LANE_ANIM_KIND_BARROW;
+    b->base->anim_target = b;
     if (!b->base) { free(b); return NULL; }
     b->base->cud = b;
     b->left_width = left_width > 0 ? left_width : 60;

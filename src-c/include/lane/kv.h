@@ -11,6 +11,7 @@ struct lane_kv {
     lane_color key_color, value_color;
     char key_font[64], value_font[64];
     lane_align value_align;
+    double alpha;
 
     char **ids;
     char **labels;
@@ -31,6 +32,8 @@ int lane_kv_set(lane_kv *kv, const char *id, double value);
 int lane_kv_set_text(lane_kv *kv, const char *id, const char *text);
 int lane_kv_set_markup(lane_kv *kv, const char *id, const char *markup);
 int lane_kv_count(const lane_kv *kv);
+
+void lane_kv_set_alpha(lane_kv *kv, double alpha);
 
 void lane_kv_draw(lane_kv *kv, lane_draw *d,
                   double x, double y, double w, double h);

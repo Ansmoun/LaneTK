@@ -10,6 +10,8 @@ lane_dualspark *lane_dualspark_new(int samples)
     lane_dualspark *ds = calloc(1, sizeof *ds);
     if (!ds) return NULL;
     ds->base = lane_widget_new(NULL);
+    ds->base->anim_kind = LANE_ANIM_KIND_DUALSPARK;
+    ds->base->anim_target = ds;
     if (!ds->base) { free(ds); return NULL; }
     ds->base->cud = ds;
     ds->samples = samples > 0 ? samples : 60;

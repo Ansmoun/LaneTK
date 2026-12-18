@@ -10,12 +10,15 @@ lane_kv *lane_kv_new(double key_width, double row_height)
     lane_kv *kv = calloc(1, sizeof *kv);
     if (!kv) return NULL;
     kv->base = lane_widget_new(NULL);
+    kv->base->anim_kind = LANE_ANIM_KIND_KV;
+    kv->base->anim_target = kv;
     if (!kv->base) { free(kv); return NULL; }
     kv->base->cud = kv;
     kv->key_width = key_width > 0 ? key_width : 90;
     kv->row_height = row_height > 0 ? row_height : 16;
     kv->row_spacing = 4;
     kv->col_gap = 8;
+    kv->alpha = 1.0;
     kv->key_color = lane_color_rgba(0.55, 0.55, 0.60, 1.0);
     kv->value_color = lane_color_rgba(0.90, 0.90, 0.90, 1.0);
     snprintf(kv->key_font, sizeof kv->key_font, "DejaVu Sans 10");
@@ -156,6 +159,12 @@ static void kv_measure_keys(lane_kv *kv, lane_draw *d)
         : 0;
 }
 
+void lane_kv_set_alpha(lane_kv *kv, double alpha)
+{
+    if (!kv) return;
+    kv->alpha = alpha < 0 ? 0 : (alpha > 1 ? 1 : alpha);
+}
+
 void lane_kv_draw(lane_kv *kv, lane_draw *d,
                   double x, double y, double w, double h)
 {
@@ -194,10 +203,13 @@ void lane_kv_draw(lane_kv *kv, lane_draw *d,
     for (int i = 0; i < n; i++) {
         double val_w = w - key_w - kv->col_gap;
         lane_draw_text(d, x, cy + (row_h - key_lh) / 2.0,
-                       kv->key_font, kv->key_color, kv->labels[i]);
+                       kv->key_font, lane_color_rgba(kv->key_color.r, kv->key_color.g, kv->key_color.b, kv->key_color.a * kv->alpha),
+                       kv->labels[i]);
         lane_draw_text_ex(d, x + key_w + kv->col_gap,
                           cy + (row_h - value_lh) / 2.0,
-                          kv->value_font, kv->value_color,
+                          kv->value_font, lane_color_rgba(kv->value_color.r, kv->value_color.g,
+                                   kv->value_color.b,
+                                   kv->value_color.a * kv->alpha),
                           kv->markups[i] ? kv->markups[i] : kv->values[i],
                           kv->markups[i] != NULL,
                           kv->markups[i] ? val_w : 0);
