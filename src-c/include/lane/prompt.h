@@ -40,6 +40,11 @@ void lane_prompt_set_colors(lane_prompt *p, lane_color bg, lane_color fg,
                             lane_color entry_bg, lane_color entry_border);
 
 void lane_prompt_show(lane_prompt *p, const lane_prompt_opts *opts);
+
+/* Inyecta una tecla (keysym + texto UTF-8) en la entry activa: misma
+ * ruta que el dispatch de eventos, útil para automatización y para
+ * agentes (polkit) que trasladan input propio. */
+void lane_prompt_key(lane_prompt *p, uint32_t keysym, const char *text);
 void lane_prompt_close(lane_prompt *p);
 int lane_prompt_visible(const lane_prompt *p);
 const char *lane_prompt_text(const lane_prompt *p);

@@ -195,6 +195,23 @@ static void prompt_on_close(lane_win *win, void *ud)
     }
 }
 
+void lane_prompt_key(lane_prompt *p, uint32_t keysym, const char *text)
+{
+    if (!p || !p->entry) return;
+    uint32_t unicode = 0;
+    const unsigned char *u = (const unsigned char *)(text ? text : "");
+    if (u[0] < 0x80) {
+        unicode = u[0];
+    } else if ((u[0] & 0xe0) == 0xc0 && (u[1] & 0xc0) == 0x80) {
+        unicode = ((uint32_t)(u[0] & 0x1f) << 6) | (u[1] & 0x3f);
+    } else if ((u[0] & 0xf0) == 0xe0 && (u[1] & 0xc0) == 0x80 &&
+               (u[2] & 0xc0) == 0x80) {
+        unicode = ((uint32_t)(u[0] & 0x0f) << 12) |
+                  ((uint32_t)(u[1] & 0x3f) << 6) | (u[2] & 0x3f);
+    }
+    lane_entry_key(p->entry, keysym, unicode);
+}
+
 void lane_prompt_show(lane_prompt *p, const lane_prompt_opts *opts)
 {
     if (!p || !p->srv || !opts) return;
