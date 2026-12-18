@@ -202,6 +202,7 @@ static void entry_insert(lane_entry *e, const char *ch)
     memmove(e->text + e->cursor_pos + cl, e->text + e->cursor_pos,
             (size_t)(e->len - e->cursor_pos) + 1);
     memcpy(e->text + e->cursor_pos, ch, (size_t)cl);
+    e->text[e->len + cl] = '\0';
     e->len += cl;
     e->cursor_pos += cl;
     entry_changed(e);

@@ -57,6 +57,8 @@ struct lane_server {
 
     int running;
     int exit_on_empty;
+
+    long long last_input_ms;
 };
 
 static long long srv_now_ms(void)
@@ -97,6 +99,7 @@ lane_server *lane_server_open(const char *disp)
     }
     s->fd = xcb_get_file_descriptor(s->c);
     s->exit_on_empty = 1;
+    s->last_input_ms = srv_now_ms();
     return s;
 }
 
@@ -174,6 +177,11 @@ int lane_server_input_blocked(const lane_server *s)
 {
     if (!s || s->input_blocked_until == 0) return 0;
     return srv_now_ms() < s->input_blocked_until;
+}
+
+long long lane_server_last_input_ms(const lane_server *s)
+{
+    return s ? s->last_input_ms : 0;
 }
 
 int lane_server_query_pointer(lane_server *s, int *root_x, int *root_y)
@@ -323,6 +331,20 @@ static int srv_process_events(lane_server *s)
         }
 
         processed = 1;
+
+        switch (etype) {
+        case XCB_KEY_PRESS:
+        case XCB_KEY_RELEASE:
+        case XCB_BUTTON_PRESS:
+        case XCB_BUTTON_RELEASE:
+        case XCB_MOTION_NOTIFY:
+        case XCB_ENTER_NOTIFY:
+        case XCB_LEAVE_NOTIFY:
+            s->last_input_ms = srv_now_ms();
+            break;
+        default:
+            break;
+        }
 
         lane_win *w = NULL;
         for (int i = 0; i < s->nwindows; i++) {

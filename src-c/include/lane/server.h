@@ -34,6 +34,10 @@ lane_win *lane_server_window_at(lane_server *s, int idx);
 
 void lane_server_block_input(lane_server *s, int ms);
 int lane_server_input_blocked(const lane_server *s);
+/* ms (monótono) del último evento de input procesado: Key/Button/Motion/
+ * Enter/Leave; se inicializa al abrir. La usa lane_idlewatch como
+ * fallback cuando MIT-SCREEN-SAVER no está disponible. */
+long long lane_server_last_input_ms(const lane_server *s);
 int lane_server_query_pointer(lane_server *s, int *root_x, int *root_y);
 
 int lane_server_add_timer(lane_server *s, int delay_ms, int one_shot,
