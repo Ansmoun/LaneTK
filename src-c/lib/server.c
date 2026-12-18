@@ -423,7 +423,7 @@ void lane_server_run(lane_server *s)
         if (pfds[0].revents & POLLIN)
             srv_process_events(s);
         for (int i = 1; i < n; i++) {
-            if (pfds[i].revents & POLLIN) {
+            if (pfds[i].revents & (POLLIN | POLLHUP | POLLERR)) {
                 lane_srv_fd *e = &s->fds[map[i]];
                 if (e->active && e->cb) e->cb(s, e->fd, e->ud);
             }
