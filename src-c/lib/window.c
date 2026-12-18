@@ -513,6 +513,12 @@ void lane_win_close(lane_win *w, const char *reason)
     win_shutdown(w);
 }
 
+void lane_win_shape_rectangles(lane_win *w, int kind,
+                               const xcb_rectangle_t *rects, int n)
+{
+    win_shape_rects(w, (uint8_t)kind, rects, n);
+}
+
 void lane_win_shape_rounded(lane_win *w, double radius, int pass_input)
 {
     if (!w || w->destroyed) return;

@@ -95,6 +95,10 @@ void lane_win_dispatch(lane_win *w, int etype, xcb_generic_event_t *ev);
 /* pass_input: 0 = input sin tocar, 1 = input vacio (pass-through),
  * 2 = input redondeado igual al bounding. */
 void lane_win_shape_rounded(lane_win *w, double radius, int pass_input);
+/* Shape crudo por rects (XCB_SHAPE_SK_*: 0 bounding, 2 input).
+ * Fail-soft si libxcb-shape no esta disponible (dlopen). */
+void lane_win_shape_rectangles(lane_win *w, int kind,
+                               const xcb_rectangle_t *rects, int n);
 void lane_win_grab_pointer(lane_win *w);
 void lane_win_ungrab_pointer(lane_win *w);
 int lane_win_query_pointer(lane_win *w, int *x, int *y);
