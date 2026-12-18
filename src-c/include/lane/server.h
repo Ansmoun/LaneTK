@@ -53,6 +53,14 @@ void lane_server_watch_trigger(lane_server *s, const char *path,
                                lane_server_trigger_cb cb, void *ud);
 void lane_server_on_root_event(lane_server *s, lane_server_root_ev_cb cb,
                                void *ud);
+/* Hook para TODOS los eventos X (se llama antes del dispatch por
+ * ventana). Para utilidades fuera del árbol de ventanas (selecciones,
+ * …). Evitar trabajo pesado: se llama por cada evento. */
+void lane_server_set_event_hook(lane_server *s, lane_server_root_ev_cb cb,
+                                void *ud);
+/* Una pasada del loop: procesa eventos pendientes y timers. Para
+ * embedders y tests; lane_server_run la usa internamente. */
+int lane_server_pump(lane_server *s);
 
 void lane_server_stop(lane_server *s);
 void lane_server_run(lane_server *s);

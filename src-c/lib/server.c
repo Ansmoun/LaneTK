@@ -54,6 +54,8 @@ struct lane_server {
     void *trigger_ud;
     lane_server_root_ev_cb root_cb;
     void *root_ud;
+    lane_server_root_ev_cb hook_cb;
+    void *hook_ud;
 
     int running;
     int exit_on_empty;
@@ -279,6 +281,25 @@ void lane_server_on_root_event(lane_server *s, lane_server_root_ev_cb cb,
     s->root_ud = ud;
 }
 
+static int srv_process_events(lane_server *s);
+static void srv_run_timers(lane_server *s);
+
+void lane_server_set_event_hook(lane_server *s, lane_server_root_ev_cb cb,
+                                void *ud)
+{
+    if (!s) return;
+    s->hook_cb = cb;
+    s->hook_ud = ud;
+}
+
+int lane_server_pump(lane_server *s)
+{
+    if (!s) return 0;
+    int n = srv_process_events(s);
+    srv_run_timers(s);
+    return n;
+}
+
 void lane_server_stop(lane_server *s)
 {
     if (s) s->running = 0;
@@ -331,6 +352,8 @@ static int srv_process_events(lane_server *s)
         }
 
         processed = 1;
+
+        if (s->hook_cb) s->hook_cb(s, etype, ev, s->hook_ud);
 
         switch (etype) {
         case XCB_KEY_PRESS:

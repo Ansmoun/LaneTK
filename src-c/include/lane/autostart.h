@@ -22,6 +22,14 @@ int lane_autostart_wait_x(const char *disp, int timeout_ms);
 /* Lanza las n entries. Devuelve cuantos procesos se lanzaron. */
 int lane_autostart_run(const lane_autostart_entry *entries, int n);
 
+/* Autostart del spec XDG (B10): lanza los *.desktop de
+ * user_dir (NULL → ~/.config/autostart) y de system_dir (NULL →
+ * /etc/xdg/autostart); un basename presente en ambos se lanza solo
+ * desde el dir de usuario. Respeta Hidden, NotShowIn/OnlyShowIn
+ * (LAne = "LANE") y X-GNOME-Autostart-enabled=false. Devuelve
+ * cuántos lanzó. */
+int lane_autostart_xdg(const char *user_dir, const char *system_dir);
+
 #ifdef __cplusplus
 }
 #endif

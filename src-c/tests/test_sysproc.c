@@ -295,6 +295,86 @@ int main(void)
         fclose(logf);
     }
 
+    /* autostart XDG (B10): filtros del spec y override user>system */
+    {
+        char udir[128], sdir[128], s[340];
+        unlink("/tmp/lanetk-normal.log");
+        unlink("/tmp/lanetk-override.log");
+        unlink("/tmp/lanetk-solo-system.log");
+        snprintf(udir, sizeof udir, "/tmp/lane-xdg-u-%d", (int)getpid());
+        snprintf(sdir, sizeof sdir, "/tmp/lane-xdg-s-%d", (int)getpid());
+        mkdir(udir, 0755);
+        mkdir(sdir, 0755);
+
+        FILE *f;
+        f = fopen((snprintf(s, sizeof s, "%s/normal.desktop", udir), s), "w");
+        if (f) {
+            fputs("[Desktop Entry]\nExec=echo xdg-normal\n", f);
+            fclose(f);
+        }
+        f = fopen((snprintf(s, sizeof s, "%s/hidden.desktop", udir), s), "w");
+        if (f) {
+            fputs("[Desktop Entry]\nExec=x\nHidden=true\n", f);
+            fclose(f);
+        }
+        f = fopen((snprintf(s, sizeof s, "%s/onlykde.desktop", udir), s), "w");
+        if (f) {
+            fputs("[Desktop Entry]\nExec=x\nOnlyShowIn=KDE;GNOME;\n", f);
+            fclose(f);
+        }
+        f = fopen((snprintf(s, sizeof s, "%s/notlane.desktop", udir), s), "w");
+        if (f) {
+            fputs("[Desktop Entry]\nExec=x\nNotShowIn=LANE;KDE;\n", f);
+            fclose(f);
+        }
+        f = fopen((snprintf(s, sizeof s, "%s/gnomeoff.desktop", udir), s), "w");
+        if (f) {
+            fputs("[Desktop Entry]\nExec=x\nX-GNOME-Autostart-enabled=false\n", f);
+            fclose(f);
+        }
+        f = fopen((snprintf(s, sizeof s, "%s/override.desktop", udir), s), "w");
+        if (f) {
+            fputs("[Desktop Entry]\nExec=echo xdg-user\n", f);
+            fclose(f);
+        }
+        f = fopen((snprintf(s, sizeof s, "%s/override.desktop", sdir), s), "w");
+        if (f) {
+            fputs("[Desktop Entry]\nExec=echo xdg-system\n", f);
+            fclose(f);
+        }
+        f = fopen((snprintf(s, sizeof s, "%s/solo-system.desktop", sdir), s), "w");
+        if (f) {
+            fputs("[Desktop Entry]\nExec=echo xdg-sys-only\n", f);
+            fclose(f);
+        }
+
+        int n = lane_autostart_xdg(udir, sdir);
+        CHECK(n == 3);
+        usleep(300000);
+        char *ucontent = NULL, *ocontent = NULL;
+        FILE *g = fopen("/tmp/lanetk-normal.log", "r");
+        if (g) {
+            char line[128] = { 0 };
+            if (fgets(line, sizeof line, g)) ucontent = strdup(line);
+            fclose(g);
+        }
+        g = fopen("/tmp/lanetk-override.log", "r");
+        if (g) {
+            char line[128] = { 0 };
+            if (fgets(line, sizeof line, g)) ocontent = strdup(line);
+            fclose(g);
+        }
+        CHECK(ucontent && strstr(ucontent, "xdg-normal") != NULL);
+        CHECK(ocontent && strstr(ocontent, "xdg-user") != NULL &&
+              strstr(ocontent, "xdg-system") == NULL);
+        free(ucontent);
+        free(ocontent);
+
+        snprintf(s, sizeof s, "rm -rf '%s' '%s'", udir, sdir);
+        if (system(s) != 0) {
+        }
+    }
+
     /* autostart: wait_x bajo Xvfb (DISPLAY presente) */
     if (getenv("DISPLAY")) {
         CHECK(lane_autostart_wait_x(NULL, 4000) == 1);
