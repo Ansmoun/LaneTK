@@ -248,6 +248,30 @@ static void test_group_dynamic_measure(void)
     lane_group_free(g);
 }
 
+static void test_group_detach(void)
+{
+    lane_group *g = lane_group_new(1, 0, 0);
+    lane_widget *a = fixed_widget(10, 10, 10, 10);
+    lane_widget *b = fixed_widget(20, 20, 20, 20);
+    lane_widget *c = fixed_widget(30, 30, 30, 30);
+    CHECK(g != NULL && a != NULL && b != NULL && c != NULL);
+    if (!g || !a || !b || !c) return;
+    lane_group_add(g, a, 1);
+    lane_group_add(g, b, 1);
+    lane_group_add(g, c, 1);
+    CHECK(lane_group_remove(g, b) == 1);
+    CHECK(b->parent == NULL);
+    CHECK(a->parent == g->base && c->parent == g->base);
+    CHECK(lane_group_count(g) == 2);
+    lane_group_clear(g);
+    CHECK(lane_group_count(g) == 0);
+    CHECK(a->parent == NULL && c->parent == NULL);
+    lane_group_free(g);
+    lane_widget_free(a);
+    lane_widget_free(b);
+    lane_widget_free(c);
+}
+
 static void test_group_measure(void)
 {
     lane_group *h = lane_group_new(1, 5, 2);
@@ -566,6 +590,7 @@ int main(void)
     test_widget_state();
     test_group_measure();
     test_group_dynamic_measure();
+    test_group_detach();
     test_stack_pages();
     test_group_layout_adapter();
     test_entry_focus_and_keys();

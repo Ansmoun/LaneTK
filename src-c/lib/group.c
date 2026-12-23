@@ -79,6 +79,7 @@ int lane_group_remove(lane_group *g, lane_widget *child)
                 g->weights[j] = g->weights[j + 1];
         }
         base->nchildren--;
+        child->parent = NULL;
         return 1;
     }
     return 0;
@@ -87,6 +88,8 @@ int lane_group_remove(lane_group *g, lane_widget *child)
 void lane_group_clear(lane_group *g)
 {
     if (!g) return;
+    for (int i = 0; i < g->base->nchildren; i++)
+        g->base->children[i]->parent = NULL;
     g->base->nchildren = 0;
 }
 
