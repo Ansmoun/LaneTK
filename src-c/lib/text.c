@@ -5,6 +5,63 @@
 #include <stdio.h>
 #include <string.h>
 
+static void text_update_size(lane_text *t, double tw, double th)
+{
+    t->text_w = tw;
+    t->text_h = th;
+    t->base->min_w = tw;
+    t->base->min_h = th;
+    t->base->max_w = t->fixed ? tw : 10000;
+    t->base->max_h = t->fixed ? th : 10000;
+}
+
+static void text_remeasure(lane_text *t)
+{
+    if (!t || !t->base) return;
+    lane_draw d;
+    double tw = t->text_w;
+    double th = t->text_h;
+    if (lane_draw_init_image(&d, 1, 1) == 0) {
+        lane_text_measure(t, &d, &tw, &th);
+        lane_draw_finish(&d);
+    } else {
+        text_update_size(t, tw, th);
+    }
+}
+
+static void text_draw_adapter(lane_widget *w, lane_draw *d)
+{
+    lane_text *t = w->cud;
+    if (t) lane_text_draw(t, d, w->x, w->y, w->w, w->h);
+}
+
+static void text_measure_adapter(const lane_widget *w, double minw,
+                                 double minh, double maxw, double maxh,
+                                 double *out_minw, double *out_minh,
+                                 double *out_maxw, double *out_maxh)
+{
+    const lane_text *t = w->cud;
+    if (!t || !t->base) return;
+    if (out_minw) *out_minw = minw + t->base->min_w;
+    if (out_minh) *out_minh = minh + t->base->min_h;
+    if (out_maxw) *out_maxw = maxw + t->base->max_w;
+    if (out_maxh) *out_maxh = maxh + t->base->max_h;
+}
+
+static void text_changed(lane_text *t)
+{
+    double old_w = t->text_w;
+    double old_h = t->text_h;
+    text_remeasure(t);
+    lane_widget_damage(t->base);
+    if (old_w != t->text_w || old_h != t->text_h) {
+        if (t->text_w > t->base->w || t->text_h > t->base->h) {
+            lane_widget *target = t->base->parent ? t->base->parent : t->base;
+            lane_widget_invalidate_layout(target);
+        }
+    }
+}
+
 lane_text *lane_text_new(const char *font_desc, lane_color color,
                          const char *text)
 {
@@ -13,6 +70,8 @@ lane_text *lane_text_new(const char *font_desc, lane_color color,
     t->base = lane_widget_new(NULL);
     if (!t->base) { free(t); return NULL; }
     t->base->cud = t;
+    t->base->draw = text_draw_adapter;
+    t->base->measure = text_measure_adapter;
     snprintf(t->font_desc, sizeof t->font_desc, "%s",
              font_desc ? font_desc : "DejaVu Sans 12");
     t->color = color;
@@ -21,6 +80,12 @@ lane_text *lane_text_new(const char *font_desc, lane_color color,
     t->wrap = 0;
     t->fixed = 0;
     t->text = strdup(text ? text : "");
+    if (!t->text) {
+        lane_widget_free(t->base);
+        free(t);
+        return NULL;
+    }
+    text_remeasure(t);
     return t;
 }
 
@@ -30,6 +95,11 @@ lane_text *lane_text_new_markup(const char *font_desc, lane_color color,
     lane_text *t = lane_text_new(font_desc, color, "");
     if (!t) return NULL;
     t->markup = strdup(markup ? markup : "");
+    if (!t->markup) {
+        lane_text_free(t);
+        return NULL;
+    }
+    text_remeasure(t);
     return t;
 }
 
@@ -42,6 +112,7 @@ lane_text *lane_header_new(const char *font_desc, lane_color color,
     if (color.r == 0.0 && color.g == 0.0 && color.b == 0.0 && color.a == 0.0)
         t->color = lane_color_rgba(0.65, 0.65, 0.70, 1.0);
     t->fixed = 1;
+    text_remeasure(t);
     return t;
 }
 
@@ -72,17 +143,23 @@ static void strip_tags(const char *s, char *out, size_t outsz)
 
 void lane_text_measure(lane_text *t, lane_draw *d, double *w, double *h)
 {
+    if (!t || !d) return;
     const char *src = t->markup ? t->markup : t->text;
     double tw = 0, th = 0;
     if (t->markup) {
-        char plain[1024];
-        strip_tags(t->markup, plain, sizeof plain);
-        lane_draw_text_extent(d, t->font_desc, plain, &tw, &th);
+        size_t len = strlen(t->markup);
+        char *plain = malloc(len + 1);
+        if (plain) {
+            strip_tags(t->markup, plain, len + 1);
+            lane_draw_text_extent(d, t->font_desc, plain, &tw, &th);
+            free(plain);
+        } else {
+            lane_draw_text_extent_ex(d, t->font_desc, t->markup, 1, &tw, &th);
+        }
     } else {
         lane_draw_text_extent(d, t->font_desc, src, &tw, &th);
     }
-    t->text_w = tw;
-    t->text_h = th;
+    text_update_size(t, tw, th);
     if (w) *w = tw;
     if (h) *h = th;
 }
@@ -90,28 +167,53 @@ void lane_text_measure(lane_text *t, lane_draw *d, double *w, double *h)
 void lane_text_set_text(lane_text *t, const char *text)
 {
     if (!t) return;
+    char *nt = strdup(text ? text : "");
+    if (!nt) return;
     free(t->text);
     free(t->markup);
     t->markup = NULL;
-    t->text = strdup(text ? text : "");
+    t->text = nt;
+    text_changed(t);
 }
 
 void lane_text_set_markup(lane_text *t, const char *markup)
 {
     if (!t) return;
+    char *nm = NULL;
+    if (markup) {
+        nm = strdup(markup);
+        if (!nm) return;
+    }
     free(t->markup);
-    t->markup = strdup(markup ? markup : "");
+    t->markup = nm;
+    text_changed(t);
 }
 
 void lane_text_set_color(lane_text *t, lane_color c)
 {
     if (!t) return;
     t->color = c;
+    lane_widget_damage(t->base);
 }
 
-void lane_text_set_align(lane_text *t, lane_align a) { if (t) t->align = a; }
-void lane_text_set_valign(lane_text *t, lane_valign a) { if (t) t->valign = a; }
-void lane_text_set_wrap(lane_text *t, int wrap) { if (t) t->wrap = wrap; }
+void lane_text_set_align(lane_text *t, lane_align a)
+{
+    if (!t) return;
+    t->align = a;
+    lane_widget_damage(t->base);
+}
+void lane_text_set_valign(lane_text *t, lane_valign a)
+{
+    if (!t) return;
+    t->valign = a;
+    lane_widget_damage(t->base);
+}
+void lane_text_set_wrap(lane_text *t, int wrap)
+{
+    if (!t) return;
+    t->wrap = !!wrap;
+    lane_widget_damage(t->base);
+}
 const char *lane_text_get_text(const lane_text *t)
 {
     return t ? t->text : NULL;
@@ -121,8 +223,8 @@ void lane_text_draw(lane_text *t, lane_draw *d,
                     double x, double y, double w, double h)
 {
     if (!t || !d) return;
-    double tw = 0, th = 0;
-    lane_text_measure(t, d, &tw, &th);
+    double tw = t->text_w;
+    double th = t->text_h;
 
     double tx = x;
     int wrapped = t->wrap && w < tw;

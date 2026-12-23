@@ -37,6 +37,15 @@ void lane_draw_setup_pango(lane_draw *d)
     g_object_unref(ctx);
 }
 
+static void draw_reset_layout(lane_draw *d)
+{
+    if (!d->layout) return;
+    pango_layout_set_width(d->layout, -1);
+    pango_layout_set_wrap(d->layout, PANGO_WRAP_WORD);
+    pango_layout_set_alignment(d->layout, PANGO_ALIGN_LEFT);
+    pango_layout_set_attributes(d->layout, NULL);
+}
+
 int lane_draw_init_image(lane_draw *d, int w, int h)
 {
     memset(d, 0, sizeof *d);
@@ -187,6 +196,7 @@ void lane_draw_set_font(lane_draw *d, const char *font_desc)
 
 void lane_draw_text(lane_draw *d, double x, double y, const char *font_desc, lane_color c, const char *text)
 {
+    draw_reset_layout(d);
     lane_draw_set_font(d, font_desc);
     pango_layout_set_text(d->layout, text ? text : "", -1);
     cairo_set_source_rgba(d->cr, c.r, c.g, c.b, c.a);
@@ -196,6 +206,7 @@ void lane_draw_text(lane_draw *d, double x, double y, const char *font_desc, lan
 
 void lane_draw_text_extent(lane_draw *d, const char *font_desc, const char *text, double *w, double *h)
 {
+    draw_reset_layout(d);
     lane_draw_set_font(d, font_desc);
     pango_layout_set_text(d->layout, text ? text : "", -1);
     int pw = 0, ph = 0;
@@ -213,6 +224,7 @@ void lane_draw_text_ex(lane_draw *d, double x, double y, const char *font_desc,
                        lane_color c, const char *text, int markup,
                        double wrap_width)
 {
+    draw_reset_layout(d);
     lane_draw_set_font(d, font_desc);
     if (markup) {
         pango_layout_set_markup(d->layout, text ? text : "", -1);
@@ -236,6 +248,7 @@ void lane_draw_text_extent_ex(lane_draw *d, const char *font_desc,
                               const char *text, int markup,
                               double *w, double *h)
 {
+    draw_reset_layout(d);
     lane_draw_set_font(d, font_desc);
     if (markup) {
         pango_layout_set_markup(d->layout, text ? text : "", -1);

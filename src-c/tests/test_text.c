@@ -26,29 +26,48 @@ int main(void)
 
     lane_text *t = lane_text_new(NULL, fg, "hola mundo");
     CHECK(t != NULL, "text new");
+    CHECK(t->base->draw != NULL && t->base->measure != NULL,
+          "text conectado al widget");
+    CHECK(t->base->min_w > 0 && t->base->min_h > 0,
+          "text mide al crear");
+    CHECK(t->base->max_w == 10000 && t->base->max_h == 10000,
+          "text flexible max");
     double tw = 0, th = 0;
     lane_text_measure(t, &d, &tw, &th);
     CHECK(tw > 0 && th > 0, "text measure > 0");
+    CHECK(t->base->min_w == tw && t->base->min_h == th,
+          "base usa medida de texto");
     lane_text_set_text(t, "otro texto mas largo para medir");
     lane_text_measure(t, &d, &tw, &th);
     CHECK(tw > 40, "set_text re-mide");
+    CHECK(t->base->min_w == tw && t->base->min_h == th,
+          "set_text actualiza base");
     CHECK(lane_text_get_text(t) != NULL &&
           strcmp(lane_text_get_text(t), "otro texto mas largo para medir") == 0,
           "get_text");
     lane_text_set_markup(t, "<b>negrita</b> y <i>italica</i>");
     lane_text_measure(t, &d, &tw, &th);
     CHECK(tw > 0, "markup measure");
+    double plain_w = tw, plain_h = th;
+    lane_widget_layout(t->base, 0, 0, 200, 30);
+    lane_widget_render(t->base, &d);
     lane_text_draw(t, &d, 10, 10, 200, 30);
     lane_text_set_align(t, LANE_ALIGN_CENTER);
     lane_text_set_valign(t, LANE_VALIGN_BOTTOM);
     lane_text_set_wrap(t, 1);
     lane_text_draw(t, &d, 0, 50, 100, 100);
     lane_text_draw(t, &d, 0, 50, 10, 10);
+    lane_text_measure(t, &d, &tw, &th);
+    CHECK(tw == plain_w && th == plain_h,
+          "medida no hereda wrap previo");
     lane_text_free(t);
 
     lane_color muted = lane_color_rgba(0.65, 0.65, 0.70, 1.0);
     lane_text *h = lane_header_new(NULL, muted, "SECCION");
     CHECK(h != NULL && h->fixed, "header new fixed");
+    CHECK(h->base->min_w == h->base->max_w &&
+          h->base->min_h == h->base->max_h,
+          "header fijo a medida de texto");
     lane_text *h0 = lane_header_new(NULL, lane_color_rgba(0, 0, 0, 0), "x");
     CHECK(h0->color.r == 0.65 && h0->color.g == 0.65,
           "header color muted default");
