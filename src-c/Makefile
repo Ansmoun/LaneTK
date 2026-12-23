@@ -41,6 +41,7 @@ SRC := \
 	lib/format.c \
 	lib/util.c \
 	lib/json.c \
+	lib/greetd.c \
 	lib/async.c \
 	lib/data.c \
 	lib/intro.c \
@@ -96,7 +97,7 @@ PANGO_LIBS := $(shell pkg-config --libs pangocairo)
 SAN := -fsanitize=address,undefined
 LDLIBS := -lxcb -lxcb-icccm -lxkbcommon $(PANGO_LIBS) -ldl -lpthread -lm
 
-TESTS := test_util test_ipc test_loop test_xwin test_server test_core test_popups test_anim test_ewmh test_util_sys test_sysproc test_thumbs test_helpers test_data test_intro test_xdnd test_xsettings test_osd test_idlewatch test_lock test_clipboard test_draw test_widget test_svg test_scroll test_entry test_theme test_icons test_widgets2 test_text test_widgets3 test_widgets4 test_widgets5 test_widgets6 test_widgets7 test_widgets8 test_widgets9 test_widgets10 test_widgets11
+TESTS := test_util test_ipc test_loop test_xwin test_server test_core test_popups test_anim test_ewmh test_util_sys test_sysproc test_thumbs test_helpers test_data test_intro test_xdnd test_xsettings test_osd test_idlewatch test_lock test_clipboard test_draw test_widget test_svg test_scroll test_entry test_theme test_icons test_widgets2 test_text test_widgets3 test_widgets4 test_widgets5 test_widgets6 test_widgets7 test_widgets8 test_widgets9 test_widgets10 test_widgets11 test_greetd
 
 all: $(TESTS:%=build/%)
 
@@ -121,6 +122,7 @@ test: all
 	ASAN_OPTIONS=detect_leaks=0 xvfb-run -a ./build/test_clipboard
 	ASAN_OPTIONS=detect_leaks=0 xvfb-run -a ./build/test_lock
 	./build/test_ipc
+	ASAN_OPTIONS=detect_leaks=1 ./build/test_greetd
 	./build/test_loop
 	./build/test_widget
 	./build/test_scroll

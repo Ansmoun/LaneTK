@@ -226,7 +226,6 @@ obj_fail:
                 lane_json **ni = realloc(arr->items,
                                          (size_t)cap * sizeof *ni);
                 if (!ni) {
-                    arr->items = ni;
                     lane_json_free(val);
                     goto arr_fail;
                 }
@@ -503,23 +502,28 @@ int lane_json_obj_set(lane_json *obj, const char *key, lane_json *val)
     if (!obj || obj->type != LANE_JSON_OBJ || !key || !val) return -1;
     for (int i = 0; i < obj->n; i++) {
         if (obj->keys[i] && strcmp(obj->keys[i], key) == 0) {
+            if (obj->items[i] == val) return 0;
             lane_json_free(obj->items[i]);
             obj->items[i] = val;
             return 0;
         }
     }
+    char *key_copy = strdup(key);
+    if (!key_copy) return -1;
     lane_json **ni = realloc(obj->items,
                              ((size_t)obj->n + 1) * sizeof *ni);
-    char **nk = realloc(obj->keys, ((size_t)obj->n + 1) * sizeof *nk);
-    if (!ni || !nk) {
-        free(ni);
-        free(nk);
+    if (!ni) {
+        free(key_copy);
         return -1;
     }
     obj->items = ni;
+    char **nk = realloc(obj->keys, ((size_t)obj->n + 1) * sizeof *nk);
+    if (!nk) {
+        free(key_copy);
+        return -1;
+    }
     obj->keys = nk;
-    obj->keys[obj->n] = strdup(key);
-    if (!obj->keys[obj->n]) return -1;
+    obj->keys[obj->n] = key_copy;
     obj->items[obj->n] = val;
     obj->n++;
     return 0;
