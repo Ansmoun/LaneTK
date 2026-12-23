@@ -299,3 +299,113 @@ cairo_surface_t *lane_draw_load_png(const char *path)
     }
     return s;
 }
+
+typedef struct {
+    char *out;
+    size_t cap, len;
+} lane_text_buf;
+
+static int lane_text_put(lane_text_buf *b, const char *s, size_t n)
+{
+    if (b->len + n >= b->cap) return -1;
+    memcpy(b->out + b->len, s, n);
+    b->len += n;
+    b->out[b->len] = '\0';
+    return 0;
+}
+
+static int lane_text_puts(lane_text_buf *b, const char *s)
+{
+    return lane_text_put(b, s, strlen(s));
+}
+
+int lane_draw_escape(const char *text, char *out, size_t outsz)
+{
+    if (!out || outsz == 0) return -1;
+    out[0] = '\0';
+    lane_text_buf b = { out, outsz, 0 };
+    if (!text) return 0;
+    for (size_t i = 0; text[i]; i++) {
+        const char *replacement = NULL;
+        if (text[i] == '&') replacement = "&amp;";
+        else if (text[i] == '<') replacement = "&lt;";
+        else if (text[i] == '>') replacement = "&gt;";
+        if (replacement) {
+            if (lane_text_puts(&b, replacement) != 0) return -1;
+        } else if (lane_text_put(&b, &text[i], 1) != 0) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+typedef struct {
+    const char *name;
+    const char *value;
+} lane_html_entity;
+
+static const lane_html_entity lane_html_entity_table[] = {
+    { "middot", "\xC2\xB7" }, { "times", "\xC3\x97" },
+    { "divide", "\xC3\xB7" }, { "nbsp", "\xC2\xA0" },
+    { "deg", "\xC2\xB0" }, { "plusmn", "\xC2\xB1" },
+    { "micro", "\xC2\xB5" }, { "para", "\xC2\xB6" },
+    { "sect", "\xC2\xA7" }, { "copy", "\xC2\xA9" },
+    { "reg", "\xC2\xAE" }, { "trade", "\xE2\x84\xA2" },
+    { "euro", "\xE2\x82\xAC" }, { "pound", "\xC2\xA3" },
+    { "yen", "\xC2\xA5" }, { "cent", "\xC2\xA2" },
+    { "larr", "\xE2\x86\x90" }, { "rarr", "\xE2\x86\x92" },
+    { "uarr", "\xE2\x86\x91" }, { "darr", "\xE2\x86\x93" },
+    { "harr", "\xE2\x86\x94" }, { "mdash", "\xE2\x80\x94" },
+    { "ndash", "\xE2\x80\x93" }, { "hellip", "\xE2\x80\xA6" },
+    { "lsquo", "\xE2\x80\x98" }, { "rsquo", "\xE2\x80\x99" },
+    { "ldquo", "\xE2\x80\x9C" }, { "rdquo", "\xE2\x80\x9D" },
+    { "laquo", "\xC2\xAB" }, { "raquo", "\xC2\xBB" },
+    { "bullet", "\xE2\x80\xA2" }, { "prime", "\xE2\x80\xB2" },
+    { "Prime", "\xE2\x80\xB3" }, { "infin", "\xE2\x88\x9E" },
+    { "ne", "\xE2\x89\xA0" }, { "le", "\xE2\x89\xA4" },
+    { "ge", "\xE2\x89\xA5" }, { "check", "\xE2\x9C\x93" },
+    { "cross", "\xE2\x9C\x97" }, { "star", "\xE2\x98\x85" },
+    { "heart", "\xE2\x99\xA5" }, { "alpha", "\xCE\xB1" },
+    { "beta", "\xCE\xB2" }, { "gamma", "\xCE\xB3" },
+    { "delta", "\xCE\xB4" }, { "pi", "\xCF\x80" },
+    { "mu", "\xCE\xBC" }, { "omega", "\xCF\x89" },
+    { "Omega", "\xCE\xA9" }
+};
+
+static const char *lane_html_entity_value(const char *name, size_t len)
+{
+    for (size_t i = 0;
+         i < sizeof lane_html_entity_table / sizeof lane_html_entity_table[0];
+         i++) {
+        if (strlen(lane_html_entity_table[i].name) == len &&
+            memcmp(lane_html_entity_table[i].name, name, len) == 0)
+            return lane_html_entity_table[i].value;
+    }
+    return NULL;
+}
+
+int lane_draw_html_entities(const char *text, char *out, size_t outsz)
+{
+    if (!out || outsz == 0) return -1;
+    out[0] = '\0';
+    lane_text_buf b = { out, outsz, 0 };
+    if (!text) return 0;
+    size_t i = 0;
+    while (text[i]) {
+        if (text[i] == '&') {
+            const char *semi = strchr(text + i + 1, ';');
+            if (semi && (size_t)(semi - (text + i + 1)) < 32) {
+                size_t len = (size_t)(semi - (text + i + 1));
+                const char *value = lane_html_entity_value(text + i + 1, len);
+                if (value) {
+                    if (lane_text_puts(&b, value) != 0) return -1;
+                    i = (size_t)(semi - text) + 1;
+                    continue;
+                }
+            }
+        }
+        if (lane_text_put(&b, &text[i], 1) != 0) return -1;
+        i++;
+    }
+    return 0;
+}

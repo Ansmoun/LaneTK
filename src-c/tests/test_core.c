@@ -127,6 +127,14 @@ static void test_core_utils(void)
     cairo_surface_destroy(loaded);
     cairo_surface_destroy(surface);
     remove("/tmp/lane-core-test.png");
+
+    char text[256];
+    CHECK(lane_draw_escape("a&b<c>", text, sizeof text) == 0);
+    CHECK(strcmp(text, "a&amp;b&lt;c&gt;") == 0);
+    CHECK(lane_draw_html_entities("&copy; &euro; &amp; &unknown;",
+                                  text, sizeof text) == 0);
+    CHECK(strcmp(text, "\xC2\xA9 \xE2\x82\xAC &amp; &unknown;") == 0);
+    CHECK(lane_draw_escape("x", text, 1) == -1);
 }
 
 static void test_area_basics(void)

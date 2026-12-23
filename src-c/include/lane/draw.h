@@ -1,6 +1,7 @@
 #ifndef LANE_DRAW_H
 #define LANE_DRAW_H
 
+#include <stddef.h>
 #include <cairo/cairo.h>
 #include <cairo/cairo-xcb.h>
 #include <pango/pango-layout.h>
@@ -26,6 +27,8 @@ int lane_draw_init_xcb(lane_draw *d, lane_xwin *w);
 void lane_draw_finish(lane_draw *d);
 void lane_draw_flush_xcb(lane_draw *d);
 int lane_draw_write_png(cairo_surface_t *surface, const char *path);
+int lane_draw_escape(const char *text, char *out, size_t outsz);
+int lane_draw_html_entities(const char *text, char *out, size_t outsz);
 
 void lane_draw_clear(lane_draw *d, lane_color c);
 void lane_draw_rect(lane_draw *d, double x, double y, double w, double h, lane_color c);
