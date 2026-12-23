@@ -87,9 +87,21 @@ void lane_win_add_damage(lane_win *w, double x0, double y0, double x1,
                          double y1);
 void lane_win_damage_all(lane_win *w);
 void lane_win_move(lane_win *w, int x, int y);
+void lane_win_move_by(lane_win *w, int dx, int dy);
 void lane_win_set_title(lane_win *w, const char *title);
 void lane_win_set_input_focus(lane_win *w);
 void lane_win_restore_input_focus(lane_win *w);
+void lane_win_restore_parent_focus(lane_win *w);
+void lane_win_set_focus_widget(lane_win *w, lane_widget *widget);
+void lane_win_clear_focus_widget(lane_win *w);
+void lane_win_set_overlay(lane_win *w, cairo_surface_t *surface,
+                          double x, double y, double alpha);
+void lane_win_clear_overlay(lane_win *w);
+void lane_win_set_overlay_alpha(lane_win *w, double alpha);
+double lane_win_damage_union_ratio(const lane_win *w);
+int lane_win_damage_covers_most(const lane_win *w);
+void lane_win_relayout(lane_win *w);
+void lane_win_run(lane_win *w);
 void lane_win_close(lane_win *w, const char *reason);
 
 void lane_win_dispatch(lane_win *w, int etype, xcb_generic_event_t *ev);

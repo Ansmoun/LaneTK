@@ -1,4 +1,5 @@
 #include "lane/widget.h"
+#include "lane/window.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -56,7 +57,105 @@ void lane_widget_add_child(lane_widget *parent, lane_widget *child)
         parent->children = nc;
         parent->capchildren = cap;
     }
+    child->parent = parent;
+    if (parent->window) lane_widget_set_window(child, parent->window);
     parent->children[parent->nchildren++] = child;
+}
+
+void lane_widget_set_window(lane_widget *w, struct lane_win *window)
+{
+    if (!w) return;
+    w->window = window;
+    for (int i = 0; i < w->nchildren; i++)
+        lane_widget_set_window(w->children[i], window);
+}
+
+void lane_widget_layout(lane_widget *w, double x0, double y0,
+                        double x1, double y1)
+{
+    if (!w) return;
+    w->x = x0;
+    w->y = y0;
+    w->w = x1 - x0;
+    w->h = y1 - y0;
+    if (w->layout) w->layout(w, x0, y0, x1, y1);
+}
+
+void lane_widget_ask_min_max(const lane_widget *w, double minw, double minh,
+                             double maxw, double maxh, double *out_minw,
+                             double *out_minh, double *out_maxw,
+                             double *out_maxh)
+{
+    if (!w) return;
+    if (out_minw) *out_minw = minw + w->min_w;
+    if (out_minh) *out_minh = minh + w->min_h;
+    if (out_maxw) *out_maxw = maxw + w->max_w;
+    if (out_maxh) *out_maxh = maxh + w->max_h;
+}
+
+void lane_widget_get_rect(const lane_widget *w, double *x0, double *y0,
+                          double *x1, double *y1)
+{
+    if (!w) return;
+    if (x0) *x0 = w->x;
+    if (y0) *y0 = w->y;
+    if (x1) *x1 = w->x + w->w;
+    if (y1) *y1 = w->y + w->h;
+}
+
+double lane_widget_get_width(const lane_widget *w)
+{
+    return w ? w->w : 0;
+}
+
+double lane_widget_get_height(const lane_widget *w)
+{
+    return w ? w->h : 0;
+}
+
+void lane_widget_damage(lane_widget *w)
+{
+    if (!w || !w->window) return;
+    lane_win_add_damage((lane_win *)w->window, w->x, w->y,
+                        w->x + w->w, w->y + w->h);
+}
+
+void lane_widget_invalidate_layout(lane_widget *w)
+{
+    if (!w || !w->window) return;
+    lane_win *win = (lane_win *)w->window;
+    lane_win_damage_all(win);
+    lane_win_relayout(win);
+    lane_win_draw(win);
+}
+
+void lane_widget_set_hover(lane_widget *w, int value)
+{
+    if (!w) return;
+    value = !!value;
+    if (w->hover == value) return;
+    w->hover = value;
+    if (w->on_hover) w->on_hover(w, value, w->event_ud);
+    if (w->hover_visual) lane_widget_damage(w);
+}
+
+void lane_widget_set_pressed(lane_widget *w, int value)
+{
+    if (!w) return;
+    value = !!value;
+    if (w->pressed == value) return;
+    w->pressed = value;
+    if (w->on_press) w->on_press(w, value, w->event_ud);
+    if (w->pressed_visual) lane_widget_damage(w);
+}
+
+void lane_widget_set_focused(lane_widget *w, int value)
+{
+    if (!w) return;
+    value = !!value;
+    if (w->focused == value) return;
+    w->focused = value;
+    if (w->on_focus) w->on_focus(w, value, w->event_ud);
 }
 
 lane_widget *lane_widget_hit(lane_widget *w, double x, double y)

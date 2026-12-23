@@ -4,6 +4,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+static void group_layout_adapter(lane_widget *w, double x0, double y0,
+                                 double x1, double y1)
+{
+    lane_group *g = w->cud;
+    if (g) lane_group_layout(g, x0, y0, x1, y1);
+}
+
 lane_group *lane_group_new(int horizontal, double spacing, double padding)
 {
     lane_group *g = calloc(1, sizeof *g);
@@ -11,6 +18,7 @@ lane_group *lane_group_new(int horizontal, double spacing, double padding)
     g->base = lane_widget_new(NULL);
     if (!g->base) { free(g); return NULL; }
     g->base->cud = g;
+    g->base->layout = group_layout_adapter;
     g->horizontal = horizontal;
     g->spacing = spacing > 0 ? spacing : 0;
     g->padding = padding > 0 ? padding : 0;

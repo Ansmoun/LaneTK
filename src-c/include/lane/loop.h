@@ -6,6 +6,7 @@ typedef struct lane_loop lane_loop;
 typedef void (*lane_loop_fd_cb)(lane_loop *l, int fd, void *ud);
 typedef void (*lane_loop_timer_cb)(lane_loop *l, void *ud);
 
+long long lane_loop_now_ms(void);
 lane_loop *lane_loop_new(void);
 void lane_loop_free(lane_loop *l);
 int lane_loop_add_fd(lane_loop *l, int fd, int events, lane_loop_fd_cb cb, void *ud);

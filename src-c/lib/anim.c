@@ -297,6 +297,106 @@ lane_anim *lane_anim_tween(double from, double to, int duration_ms,
     return a;
 }
 
+typedef struct rgb_anim_state {
+    lane_color from, to;
+    lane_anim_color_fn apply;
+    void *apply_ud;
+    lane_anim_done_fn on_done;
+    void *done_ud;
+    lane_anim *handle;
+} rgb_anim_state;
+
+static void rgb_anim_cleanup(rgb_anim_state *st, int call_done)
+{
+    if (!st) return;
+    if (call_done && st->on_done) st->on_done(st->done_ud);
+    free(st);
+}
+
+static void rgb_anim_ext_cancel(void *p)
+{
+    rgb_anim_state *st = p;
+    if (!st) return;
+    if (st->handle) {
+        st->handle->done = 1;
+        st->handle->on_done = NULL;
+        st->handle->ext_cancel = NULL;
+        st->handle->ext_state = NULL;
+        st->handle = NULL;
+    }
+    rgb_anim_cleanup(st, 0);
+}
+
+static void rgb_anim_apply(double eased, double raw, void *ud)
+{
+    (void)raw;
+    rgb_anim_state *st = ud;
+    if (!st) return;
+    lane_color c;
+    c.r = st->from.r + (st->to.r - st->from.r) * eased;
+    c.g = st->from.g + (st->to.g - st->from.g) * eased;
+    c.b = st->from.b + (st->to.b - st->from.b) * eased;
+    c.a = st->from.a;
+    if (st->apply) st->apply(c, st->apply_ud);
+}
+
+static void rgb_anim_done(void *ud)
+{
+    rgb_anim_cleanup(ud, 1);
+}
+
+lane_anim *lane_anim_tween_rgb(lane_color from, lane_color to,
+                               int duration_ms, lane_ease_kind easing,
+                               lane_anim_color_fn apply, void *apply_ud,
+                               lane_anim_done_fn on_done, void *done_ud)
+{
+    if (!gated("tween")) {
+        lane_color c = to;
+        c.a = from.a;
+        if (apply) apply(c, apply_ud);
+        if (on_done) on_done(done_ud);
+        return NULL;
+    }
+
+    lane_anim *a = anim_alloc();
+    if (!a) {
+        lane_color c = to;
+        c.a = from.a;
+        if (apply) apply(c, apply_ud);
+        if (on_done) on_done(done_ud);
+        return NULL;
+    }
+    rgb_anim_state *st = calloc(1, sizeof *st);
+    if (!st) {
+        a->used = 0;
+        lane_color c = to;
+        c.a = from.a;
+        if (apply) apply(c, apply_ud);
+        if (on_done) on_done(done_ud);
+        return NULL;
+    }
+    st->from = from;
+    st->to = to;
+    st->apply = apply;
+    st->apply_ud = apply_ud;
+    st->on_done = on_done;
+    st->done_ud = done_ud;
+    st->handle = a;
+
+    a->kind = ANIM_TWEEN;
+    a->start_ms = anim_now_ms();
+    a->duration_ms = duration_ms;
+    a->easing = easing;
+    a->apply = rgb_anim_apply;
+    a->apply_ud = st;
+    a->on_done = rgb_anim_done;
+    a->done_ud = st;
+    a->ext_state = st;
+    a->ext_cancel = rgb_anim_ext_cancel;
+    ensure_timer();
+    return a;
+}
+
 lane_anim *lane_anim_custom(int duration_ms, lane_ease_kind easing,
                             lane_anim_apply_fn apply, void *apply_ud,
                             lane_anim_done_fn on_done, void *done_ud)
@@ -686,12 +786,164 @@ lane_anim *lane_anim_stagger(int n, const double *from, const double *to,
     return h;
 }
 
+/* ---- snapshot / crossfade ---- */
+
+cairo_surface_t *lane_anim_snapshot(lane_widget *area, int w, int h)
+{
+    if (!area) return NULL;
+    if (w <= 0) w = (int)area->w;
+    if (h <= 0) h = (int)area->h;
+    if (w <= 0 || h <= 0) return NULL;
+
+    lane_draw d;
+    if (lane_draw_init_image(&d, w, h) != 0) return NULL;
+    cairo_translate(d.cr, -area->x, -area->y);
+    lane_widget_render(area, &d);
+    cairo_surface_flush(d.surface);
+    cairo_surface_t *surface = d.surface;
+    d.surface = NULL;
+    lane_draw_finish(&d);
+    return surface;
+}
+
+typedef struct crossfade_state {
+    lane_win *window;
+    cairo_surface_t *snap;
+    lane_anim *handle;
+    lane_anim_swap_fn swap;
+    void *swap_ud;
+    lane_anim_done_fn on_done;
+    void *done_ud;
+    double extra_x0, extra_y0, extra_x1, extra_y1;
+    int cancelled;
+} crossfade_state;
+
+static crossfade_state *current_crossfade;
+
+static void crossfade_cleanup(crossfade_state *st, int call_done)
+{
+    if (!st) return;
+    if (current_crossfade == st) current_crossfade = NULL;
+    if (st->window) lane_win_clear_overlay(st->window);
+    if (st->snap) {
+        cairo_surface_destroy(st->snap);
+        st->snap = NULL;
+    }
+    if (call_done && st->on_done) st->on_done(st->done_ud);
+    free(st);
+}
+
+static void crossfade_ext_cancel(void *p)
+{
+    crossfade_state *st = p;
+    if (!st) return;
+    if (st->handle) {
+        st->handle->done = 1;
+        st->handle->on_done = NULL;
+        st->handle->ext_cancel = NULL;
+        st->handle->ext_state = NULL;
+        st->handle = NULL;
+    }
+    crossfade_cleanup(st, 0);
+}
+
+static void crossfade_apply(double eased, double raw, void *ud)
+{
+    (void)raw;
+    crossfade_state *st = ud;
+    if (!st || st->cancelled) return;
+    lane_win_set_overlay_alpha(st->window, 1.0 - eased);
+    if (st->extra_x1 > st->extra_x0 && st->extra_y1 > st->extra_y0)
+        lane_win_add_damage(st->window, st->extra_x0, st->extra_y0,
+                            st->extra_x1, st->extra_y1);
+}
+
+static void crossfade_done(void *ud)
+{
+    crossfade_state *st = ud;
+    if (!st || st->cancelled) return;
+    crossfade_cleanup(st, 1);
+}
+
+lane_anim *lane_anim_crossfade(lane_win *window, lane_widget *old_area,
+                               lane_anim_swap_fn swap, void *swap_ud,
+                               int duration_ms,
+                               const lane_anim_crossfade_opts *opts)
+{
+    if (!window || !old_area) return NULL;
+    if (!gated("crossfade")) {
+        if (swap) swap(swap_ud);
+        if (opts && opts->on_done) opts->on_done(opts->ud);
+        return NULL;
+    }
+
+    if (current_crossfade) {
+        lane_anim *prev = current_crossfade->handle;
+        if (prev) lane_anim_cancel(prev);
+        current_crossfade = NULL;
+    }
+
+    lane_anim *a = anim_alloc();
+    if (!a) {
+        if (swap) swap(swap_ud);
+        if (opts && opts->on_done) opts->on_done(opts->ud);
+        return NULL;
+    }
+
+    cairo_surface_t *snap = lane_anim_snapshot(old_area, 0, 0);
+    if (!snap) {
+        a->used = 0;
+        if (swap) swap(swap_ud);
+        if (opts && opts->on_done) opts->on_done(opts->ud);
+        return NULL;
+    }
+
+    crossfade_state *st = calloc(1, sizeof *st);
+    if (!st) {
+        a->used = 0;
+        cairo_surface_destroy(snap);
+        if (swap) swap(swap_ud);
+        if (opts && opts->on_done) opts->on_done(opts->ud);
+        return NULL;
+    }
+    st->window = window;
+    st->snap = snap;
+    st->swap = swap;
+    st->swap_ud = swap_ud;
+    if (opts) {
+        st->on_done = opts->on_done;
+        st->done_ud = opts->ud;
+        st->extra_x0 = opts->extra_x0;
+        st->extra_y0 = opts->extra_y0;
+        st->extra_x1 = opts->extra_x1;
+        st->extra_y1 = opts->extra_y1;
+    }
+
+    lane_win_set_overlay(window, snap, old_area->x, old_area->y, 1.0);
+    if (swap) swap(swap_ud);
+
+    a->kind = ANIM_TWEEN;
+    a->start_ms = anim_now_ms();
+    a->duration_ms = duration_ms;
+    a->easing = opts ? opts->easing : LANE_EASE_OUT_CUBIC;
+    a->apply = crossfade_apply;
+    a->apply_ud = st;
+    a->on_done = crossfade_done;
+    a->done_ud = st;
+    a->ext_state = st;
+    a->ext_cancel = crossfade_ext_cancel;
+    st->handle = a;
+    current_crossfade = st;
+    ensure_timer();
+    return a;
+}
+
 /* ---- cancel / stop ---- */
 
 void lane_anim_cancel(lane_anim *a)
 {
     if (!a || !a->used || a->done) return;
-    if (a->kind == ANIM_EXT && a->ext_cancel) {
+    if (a->ext_cancel) {
         void *state = a->ext_state;
         a->done = 1;
         a->on_done = NULL;
@@ -708,7 +960,7 @@ void lane_anim_stop_all(void)
     for (int i = 0; i < LANE_ANIM_MAX; i++) {
         lane_anim *a = &pool[i];
         if (!a->used || a->done) continue;
-        if (a->kind == ANIM_EXT && a->ext_cancel) {
+        if (a->ext_cancel) {
             void *state = a->ext_state;
             a->done = 1;
             a->on_done = NULL;

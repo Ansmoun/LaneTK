@@ -42,6 +42,9 @@ int lane_server_query_pointer(lane_server *s, int *root_x, int *root_y);
 
 int lane_server_add_timer(lane_server *s, int delay_ms, int one_shot,
                           lane_server_timer_cb cb, void *ud);
+int lane_server_add_timeout(lane_server *s, int delay_ms,
+                            lane_server_timer_cb cb, void *ud);
+void lane_server_flush(lane_server *s);
 void lane_server_del_timer(lane_server *s, int id);
 void lane_server_cancel_all_timers(lane_server *s);
 

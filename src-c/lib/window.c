@@ -47,6 +47,9 @@ struct lane_win {
     lane_widget *root;
     lane_widget *hover;
     lane_widget *active;
+    lane_widget *focus_widget;
+    cairo_surface_t *overlay;
+    double overlay_x, overlay_y, overlay_alpha;
     lane_win_interceptor_fn click_interceptor;
     void *interceptor_ud;
 
@@ -329,6 +332,10 @@ static void win_shutdown(lane_win *w)
 {
     if (w->destroyed) return;
     w->destroyed = 1;
+    if (w->overlay) {
+        cairo_surface_destroy(w->overlay);
+        w->overlay = NULL;
+    }
     xcb_ungrab_pointer(w->c, XCB_CURRENT_TIME);
     lane_server_remove_window(w->srv, w);
     lane_draw_finish(&w->d_x);
@@ -372,12 +379,8 @@ void lane_win_set_root(lane_win *w, lane_widget *root)
 {
     if (!w) return;
     w->root = root;
-    if (root) {
-        root->x = 0;
-        root->y = 0;
-        root->w = w->w;
-        root->h = w->h;
-    }
+    if (root) lane_widget_set_window(root, w);
+    lane_win_relayout(w);
     w->force_redraw = 1;
     w->ndamage = 0;
     lane_win_draw(w);
@@ -422,6 +425,12 @@ void lane_win_move(lane_win *w, int x, int y)
     xcb_configure_window(w->c, w->id,
                          XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y, vals);
     xcb_flush(w->c);
+}
+
+void lane_win_move_by(lane_win *w, int dx, int dy)
+{
+    if (!w || w->destroyed) return;
+    lane_win_move(w, w->x + dx, w->y + dy);
 }
 
 void lane_win_set_title(lane_win *w, const char *title)
@@ -505,6 +514,109 @@ void lane_win_restore_input_focus(lane_win *w)
                             lane_server_root(w->srv), XCB_CURRENT_TIME);
     }
     xcb_flush(w->c);
+}
+
+void lane_win_restore_parent_focus(lane_win *w)
+{
+    if (w && w->opts.parent) lane_win_set_input_focus(w->opts.parent);
+}
+
+void lane_win_set_focus_widget(lane_win *w, lane_widget *widget)
+{
+    if (!w || w->focus_widget == widget) return;
+    if (w->focus_widget) lane_widget_set_focused(w->focus_widget, 0);
+    w->focus_widget = widget;
+    if (widget) lane_widget_set_focused(widget, 1);
+}
+
+void lane_win_clear_focus_widget(lane_win *w)
+{
+    lane_win_set_focus_widget(w, NULL);
+}
+
+void lane_win_set_overlay(lane_win *w, cairo_surface_t *surface,
+                          double x, double y, double alpha)
+{
+    if (!w || w->destroyed) return;
+    if (w->overlay) cairo_surface_destroy(w->overlay);
+    w->overlay = surface ? cairo_surface_reference(surface) : NULL;
+    w->overlay_x = x;
+    w->overlay_y = y;
+    w->overlay_alpha = alpha;
+    if (surface) {
+        int sw = cairo_image_surface_get_width(surface);
+        int sh = cairo_image_surface_get_height(surface);
+        if (sw > 0 && sh > 0)
+            lane_win_add_damage(w, x, y, x + sw, y + sh);
+    }
+}
+
+void lane_win_clear_overlay(lane_win *w)
+{
+    if (!w) return;
+    if (w->overlay) {
+        cairo_surface_destroy(w->overlay);
+        w->overlay = NULL;
+    }
+    lane_win_damage_all(w);
+}
+
+void lane_win_set_overlay_alpha(lane_win *w, double alpha)
+{
+    if (!w || !w->overlay) return;
+    w->overlay_alpha = alpha;
+    int sw = cairo_image_surface_get_width(w->overlay);
+    int sh = cairo_image_surface_get_height(w->overlay);
+    if (sw > 0 && sh > 0)
+        lane_win_add_damage(w, w->overlay_x, w->overlay_y,
+                            w->overlay_x + sw, w->overlay_y + sh);
+}
+
+double lane_win_damage_union_ratio(const lane_win *w)
+{
+    if (!w || w->ndamage == 0 || w->w <= 0 || w->h <= 0) return 0;
+    if (w->ndamage == 1) {
+        const lane_rect *r = &w->damage[0];
+        return ((double)r->w * (double)r->h) / ((double)w->w * w->h);
+    }
+
+    enum { GRID = 16 };
+    int cells[GRID][GRID] = {{0}};
+    int covered = 0;
+    double gw = (double)w->w / GRID;
+    double gh = (double)w->h / GRID;
+    for (int i = 0; i < w->ndamage; i++) {
+        const lane_rect *r = &w->damage[i];
+        if (r->w == 0 || r->h == 0) continue;
+        int c0 = (int)floor(r->x / gw);
+        int c1 = (int)floor((r->x + r->w - 1) / gw);
+        int r0 = (int)floor(r->y / gh);
+        int r1 = (int)floor((r->y + r->h - 1) / gh);
+        if (c0 < 0) c0 = 0;
+        if (r0 < 0) r0 = 0;
+        if (c1 >= GRID) c1 = GRID - 1;
+        if (r1 >= GRID) r1 = GRID - 1;
+        for (int cy = r0; cy <= r1; cy++)
+            for (int cx = c0; cx <= c1; cx++)
+                if (!cells[cy][cx]) {
+                    cells[cy][cx] = 1;
+                    covered++;
+                }
+    }
+    return (double)covered / (GRID * GRID);
+}
+
+int lane_win_damage_covers_most(const lane_win *w)
+{
+    if (!w) return 0;
+    if (w->force_redraw || w->overlay) return 1;
+    if (w->ndamage == 0) return 0;
+    return lane_win_damage_union_ratio(w) > 0.8;
+}
+
+void lane_win_run(lane_win *w)
+{
+    if (w && w->srv) lane_server_run(w->srv);
 }
 
 void lane_win_close(lane_win *w, const char *reason)
@@ -710,6 +822,13 @@ void lane_win_draw(lane_win *w)
         w->opts.on_draw(w, &w->d_img, w->opts.ud);
     if (w->root)
         lane_widget_render(w->root, &w->d_img);
+    if (w->overlay) {
+        cairo_save(cr);
+        cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+        cairo_set_source_surface(cr, w->overlay, w->overlay_x, w->overlay_y);
+        cairo_paint_with_alpha(cr, w->overlay_alpha);
+        cairo_restore(cr);
+    }
     cairo_restore(cr);
     cairo_surface_flush(w->d_img.surface);
 
@@ -765,16 +884,25 @@ static lane_widget *win_hit(const lane_win *w, double x, double y)
 static void win_set_hover(lane_win *w, lane_widget *el)
 {
     if (w->hover == el) return;
+    if (w->hover) lane_widget_set_hover(w->hover, 0);
     w->hover = el;
+    if (el) lane_widget_set_hover(el, 1);
 }
 
-static void win_relayout(lane_win *w)
+static void win_set_active(lane_win *w, lane_widget *el)
 {
-    if (!w->root) return;
-    w->root->x = 0;
-    w->root->y = 0;
-    w->root->w = w->w;
-    w->root->h = w->h;
+    if (w->active == el) return;
+    if (w->active && w->active != el) lane_widget_set_pressed(w->active, 0);
+    w->active = el;
+    if (el) lane_widget_set_pressed(el, 1);
+}
+
+void lane_win_relayout(lane_win *w)
+{
+    if (!w || !w->root) return;
+    lane_widget_ask_min_max(w->root, 0, 0, 0, 0,
+                            NULL, NULL, NULL, NULL);
+    lane_widget_layout(w->root, 0, 0, w->w, w->h);
 }
 
 static void win_resize_surfaces(lane_win *w, int nw, int nh)
@@ -817,7 +945,7 @@ void lane_win_dispatch(lane_win *w, int etype, xcb_generic_event_t *ev)
         if (cev->width != w->w || cev->height != w->h) {
             win_resize_surfaces(w, cev->width, cev->height);
             lane_win_damage_all(w);
-            win_relayout(w);
+            lane_win_relayout(w);
             if (w->opts.on_resize)
                 w->opts.on_resize(w, w->w, w->h, w->opts.ud);
             lane_win_draw(w);
@@ -830,9 +958,17 @@ void lane_win_dispatch(lane_win *w, int etype, xcb_generic_event_t *ev)
         xcb_key_press_event_t *kev = (xcb_key_press_event_t *)ev;
         lane_key k;
         win_decode_key(w, kev, etype == XCB_KEY_PRESS, &k);
-        if (w->opts.on_key)
+        int consumed = 0;
+        if (w->focus_widget && w->focus_widget->on_key) {
+            int handled = w->focus_widget->on_key(
+                w->focus_widget, k.keysym, k.text, k.mods, k.pressed,
+                w->focus_widget->event_ud);
+            if (k.pressed) consumed = handled;
+        }
+        if (!consumed && w->opts.on_key)
             w->opts.on_key(w, &k, w->opts.ud);
-        if (!w->disable_q_close && k.pressed && strcmp(k.text, "q") == 0 &&
+        if (!consumed && !w->disable_q_close && k.pressed &&
+            strcmp(k.text, "q") == 0 &&
             !(k.mods & (XCB_MOD_MASK_CONTROL | XCB_MOD_MASK_1 |
                         XCB_MOD_MASK_4))) {
             lane_win_close(w, "tecla q");
@@ -847,9 +983,17 @@ void lane_win_dispatch(lane_win *w, int etype, xcb_generic_event_t *ev)
             lane_xdnd_on_motion(w, mev->root_x, mev->root_y, mev->time);
             break;
         }
-        if (!w->active) {
+        if (w->active) {
+            if (w->active->on_mouse_move)
+                w->active->on_mouse_move(w->active, x - w->active->x,
+                                         y - w->active->y,
+                                         w->active->event_ud);
+        } else {
             lane_widget *hit = win_hit(w, x, y);
             win_set_hover(w, hit);
+            if (hit && hit->on_mouse_move)
+                hit->on_mouse_move(hit, x - hit->x, y - hit->y,
+                                   hit->event_ud);
         }
         if (w->opts.on_mouse_move)
             w->opts.on_mouse_move(w, x, y, w->opts.ud);
@@ -863,11 +1007,19 @@ void lane_win_dispatch(lane_win *w, int etype, xcb_generic_event_t *ev)
             w->click_interceptor(w, x, y, bev->detail, w->interceptor_ud))
             break;
         lane_widget *hit = win_hit(w, x, y);
-        if (hit && bev->detail != 4 && bev->detail != 5) {
-            win_set_hover(w, hit);
-            w->active = hit;
+        if (hit) {
+            if (bev->detail == 4 || bev->detail == 5) {
+                if (hit->on_wheel)
+                    hit->on_wheel(hit, bev->detail, hit->event_ud);
+            } else {
+                win_set_hover(w, hit);
+                win_set_active(w, hit);
+                if (hit->on_mouse_press)
+                    hit->on_mouse_press(hit, x - hit->x, y - hit->y,
+                                        bev->detail, hit->event_ud);
+            }
         }
-        if (w->opts.on_mouse)
+        if (w->opts.on_mouse && !w->active)
             w->opts.on_mouse(w, x, y, bev->detail, bev->state, w->opts.ud);
         break;
     }
@@ -879,16 +1031,21 @@ void lane_win_dispatch(lane_win *w, int etype, xcb_generic_event_t *ev)
             lane_xdnd_on_release(w, bev->detail, bev->time);
             break;
         }
+        if (w->active) {
+            lane_widget *active = w->active;
+            if (active->on_mouse_release)
+                active->on_mouse_release(active, x - active->x,
+                                         y - active->y, bev->detail,
+                                         active->event_ud);
+            lane_widget *hit = win_hit(w, x, y);
+            if (hit == active && active->on_click)
+                active->on_click(active, x - active->x, y - active->y,
+                                 active->cud);
+            win_set_active(w, NULL);
+        }
         if (w->opts.on_mouse_release)
             w->opts.on_mouse_release(w, x, y, bev->detail, bev->state,
                                      w->opts.ud);
-        if (w->active) {
-            lane_widget *hit = win_hit(w, x, y);
-            if (hit == w->active && w->active->on_click)
-                w->active->on_click(w->active, x - w->active->x,
-                                    y - w->active->y, w->active->ud);
-            w->active = NULL;
-        }
         break;
     }
 

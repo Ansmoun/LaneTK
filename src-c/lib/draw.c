@@ -89,6 +89,14 @@ void lane_draw_flush_xcb(lane_draw *d)
     cairo_surface_flush(d->surface);
 }
 
+int lane_draw_write_png(cairo_surface_t *surface, const char *path)
+{
+    if (!surface || !path) return -1;
+    return cairo_surface_write_to_png(surface, path) == CAIRO_STATUS_SUCCESS
+               ? 0
+               : -1;
+}
+
 void lane_draw_clear(lane_draw *d, lane_color c)
 {
     cairo_set_source_rgba(d->cr, c.r, c.g, c.b, c.a);

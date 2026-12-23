@@ -17,6 +17,40 @@
 
 static void entry_destroy(lane_widget *w) { (void)w; }
 
+static uint32_t entry_unicode_from_text(const char *text)
+{
+    const unsigned char *s = (const unsigned char *)text;
+    if (!s || !*s) return 0;
+    if (s[0] < 0x80) return s[0];
+    if ((s[0] & 0xe0) == 0xc0 && (s[1] & 0xc0) == 0x80)
+        return ((uint32_t)(s[0] & 0x1f) << 6) | (uint32_t)(s[1] & 0x3f);
+    if ((s[0] & 0xf0) == 0xe0 && (s[1] & 0xc0) == 0x80 &&
+        (s[2] & 0xc0) == 0x80)
+        return ((uint32_t)(s[0] & 0x0f) << 12) |
+               ((uint32_t)(s[1] & 0x3f) << 6) | (uint32_t)(s[2] & 0x3f);
+    if ((s[0] & 0xf8) == 0xf0 && (s[1] & 0xc0) == 0x80 &&
+        (s[2] & 0xc0) == 0x80 && (s[3] & 0xc0) == 0x80)
+        return ((uint32_t)(s[0] & 0x07) << 18) |
+               ((uint32_t)(s[1] & 0x3f) << 12) |
+               ((uint32_t)(s[2] & 0x3f) << 6) | (uint32_t)(s[3] & 0x3f);
+    return 0;
+}
+
+static int entry_base_key(lane_widget *w, uint32_t keysym, const char *text,
+                          unsigned mods, int pressed, void *ud)
+{
+    (void)w;
+    (void)mods;
+    if (!pressed) return 0;
+    return lane_entry_key(ud, keysym, entry_unicode_from_text(text));
+}
+
+static void entry_base_focus(lane_widget *w, int value, void *ud)
+{
+    (void)w;
+    lane_entry_set_focused(ud, value);
+}
+
 lane_entry *lane_entry_new(const char *font_desc)
 {
     lane_entry *e = calloc(1, sizeof *e);
@@ -34,6 +68,11 @@ lane_entry *lane_entry_new(const char *font_desc)
     e->color_placeholder = lane_color_rgba(0.34, 0.36, 0.40, 1.0);
     e->base->w = 100;
     e->base->h = 26;
+    e->base->cud = e;
+    e->base->event_ud = e;
+    e->base->on_key = entry_base_key;
+    e->base->on_focus = entry_base_focus;
+    e->base->destroy = entry_destroy;
     return e;
 }
 
@@ -93,6 +132,7 @@ void lane_entry_set_focused(lane_entry *e, int v)
     v = v ? 1 : 0;
     if (e->focused == v) return;
     e->focused = v;
+    if (e->base) e->base->focused = v;
     if (!v) { e->sel_start = e->sel_end = -1; }
 }
 

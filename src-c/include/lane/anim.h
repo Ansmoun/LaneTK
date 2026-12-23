@@ -1,7 +1,10 @@
 #ifndef LANE_ANIM_H
 #define LANE_ANIM_H
 
+#include <cairo/cairo.h>
 #include "lane/server.h"
+#include "lane/widget.h"
+#include "lane/window.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -56,6 +59,12 @@ lane_anim *lane_anim_tween(double from, double to, int duration_ms,
                            lane_ease_kind easing, lane_anim_apply_fn apply,
                            void *apply_ud, lane_anim_done_fn on_done,
                            void *done_ud);
+
+typedef void (*lane_anim_color_fn)(lane_color color, void *ud);
+lane_anim *lane_anim_tween_rgb(lane_color from, lane_color to,
+                               int duration_ms, lane_ease_kind easing,
+                               lane_anim_color_fn apply, void *apply_ud,
+                               lane_anim_done_fn on_done, void *done_ud);
 
 /* Como tween pero apply decide todo (eased, raw). */
 lane_anim *lane_anim_custom(int duration_ms, lane_ease_kind easing,
@@ -126,6 +135,22 @@ void lane_anim_stop_all(void);
 
 /* Avanza un frame manualmente (para tests y modo sin server). */
 void lane_anim_pump(long long now_ms);
+
+/* Captura el arbol de un area en una superficie ARGB32. */
+cairo_surface_t *lane_anim_snapshot(lane_widget *area, int w, int h);
+
+typedef void (*lane_anim_swap_fn)(void *ud);
+typedef struct {
+    lane_ease_kind easing;
+    double extra_x0, extra_y0, extra_x1, extra_y1;
+    lane_anim_done_fn on_done;
+    void *ud;
+} lane_anim_crossfade_opts;
+
+lane_anim *lane_anim_crossfade(lane_win *window, lane_widget *old_area,
+                               lane_anim_swap_fn swap, void *swap_ud,
+                               int duration_ms,
+                               const lane_anim_crossfade_opts *opts);
 
 #ifdef __cplusplus
 }

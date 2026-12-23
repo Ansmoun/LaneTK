@@ -217,6 +217,17 @@ int lane_server_add_timer(lane_server *s, int delay_ms, int one_shot,
     return -1;
 }
 
+int lane_server_add_timeout(lane_server *s, int delay_ms,
+                            lane_server_timer_cb cb, void *ud)
+{
+    return lane_server_add_timer(s, delay_ms, 1, cb, ud);
+}
+
+void lane_server_flush(lane_server *s)
+{
+    if (s && s->c) xcb_flush(s->c);
+}
+
 void lane_server_del_timer(lane_server *s, int id)
 {
     if (!s || id <= 0) return;

@@ -42,6 +42,11 @@ static long long lane_now_ms(void)
     return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
+long long lane_loop_now_ms(void)
+{
+    return lane_now_ms();
+}
+
 lane_loop *lane_loop_new(void)
 {
     lane_loop *l = calloc(1, sizeof *l);

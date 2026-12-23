@@ -25,6 +25,7 @@ void lane_draw_setup_pango(lane_draw *d);
 int lane_draw_init_xcb(lane_draw *d, lane_xwin *w);
 void lane_draw_finish(lane_draw *d);
 void lane_draw_flush_xcb(lane_draw *d);
+int lane_draw_write_png(cairo_surface_t *surface, const char *path);
 
 void lane_draw_clear(lane_draw *d, lane_color c);
 void lane_draw_rect(lane_draw *d, double x, double y, double w, double h, lane_color c);
