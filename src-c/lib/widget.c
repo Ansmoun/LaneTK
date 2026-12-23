@@ -105,6 +105,28 @@ lane_widget *lane_panel_new(lane_color bg)
     return w;
 }
 
+static void measure_text(const char *font_desc, const char *text,
+                         double *tw, double *th)
+{
+    lane_draw d;
+    *tw = 0;
+    *th = 0;
+    if (lane_draw_init_image(&d, 1, 1) != 0) return;
+    lane_draw_text_extent(&d, font_desc, text, tw, th);
+    lane_draw_finish(&d);
+}
+
+static void label_measure(lane_widget *w)
+{
+    label_data *ld = w->ud;
+    double tw, th;
+    measure_text(ld->font_desc, ld->text, &tw, &th);
+    w->min_w = tw;
+    w->min_h = th;
+    w->max_w = 10000;
+    w->max_h = 10000;
+}
+
 static void label_draw(lane_widget *w, lane_draw *d)
 {
     label_data *ld = w->ud;
@@ -133,6 +155,7 @@ lane_widget *lane_label_new(const char *font_desc, lane_color color, const char 
     ld->text = strdup(text ? text : "");
     w->ud = ld;
     w->destroy = label_destroy;
+    label_measure(w);
     return w;
 }
 
@@ -143,6 +166,7 @@ void lane_label_set_text(lane_widget *label, const char *text)
     if (!nt) return;
     free(ld->text);
     ld->text = nt;
+    label_measure(label);
 }
 
 const char *lane_label_get_text(lane_widget *label)
@@ -186,5 +210,11 @@ lane_widget *lane_button_simple_new(lane_color bg, lane_color fg, const char *fo
     w->destroy = button_destroy;
     w->on_click = cb;
     w->cud = ud;
+    double tw, th;
+    measure_text(bd->font_desc, bd->text, &tw, &th);
+    w->min_w = tw + 32;
+    w->min_h = th + 16;
+    w->max_w = w->min_w;
+    w->max_h = w->min_h;
     return w;
 }

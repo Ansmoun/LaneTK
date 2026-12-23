@@ -1,5 +1,6 @@
 #include "lane/draw.h"
 #include "lane/golden.h"
+#include "lane/group.h"
 #include "lane/widget.h"
 
 #include <stdio.h>
@@ -121,6 +122,28 @@ static void test_widget(void)
     lbl->x = 10;
     lbl->y = 10;
     lane_widget_add_child(root, lbl);
+
+    CHECK(lbl->min_w > 0 && lbl->min_h > 0);
+    double lbl_w0 = lbl->min_w;
+    lane_label_set_text(lbl, "hola mundo mas largo");
+    CHECK(lbl->min_w > lbl_w0);
+    CHECK(lbl->max_w == 10000 && lbl->max_h == 10000);
+
+    CHECK(btn->min_w > 0 && btn->min_h > 0);
+    CHECK(btn->max_w == btn->min_w && btn->max_h == btn->min_h);
+
+    lane_group *g = lane_group_new(1, 8, 0);
+    lane_widget *ga = lane_label_new("DejaVu Sans 10", lane_color_rgba(1, 1, 1, 1), "izquierda");
+    lane_widget *gb = lane_label_new("DejaVu Sans 10", lane_color_rgba(1, 1, 1, 1), "centro");
+    lane_widget *gc = lane_label_new("DejaVu Sans 10", lane_color_rgba(1, 1, 1, 1), "derecha");
+    lane_group_add(g, ga, 1);
+    lane_group_add(g, gb, 0);
+    lane_group_add(g, gc, 1);
+    lane_group_layout(g, 0, 0, 280, 30);
+    CHECK(gb->min_w > 0);
+    CHECK(ga->w >= ga->min_w && gb->w >= gb->min_w && gc->w >= gc->min_w);
+    CHECK(ga->x + ga->w <= gb->x && gb->x + gb->w <= gc->x);
+    lane_group_free(g);
 
     CHECK(lane_widget_hit(root, 100, 50) == btn);
     CHECK(lane_widget_hit(root, 10, 10) == root);
