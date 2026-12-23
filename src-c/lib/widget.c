@@ -87,6 +87,11 @@ void lane_widget_ask_min_max(const lane_widget *w, double minw, double minh,
                              double *out_maxh)
 {
     if (!w) return;
+    if (w->measure) {
+        w->measure(w, minw, minh, maxw, maxh,
+                   out_minw, out_minh, out_maxw, out_maxh);
+        return;
+    }
     if (out_minw) *out_minw = minw + w->min_w;
     if (out_minh) *out_minh = minh + w->min_h;
     if (out_maxw) *out_maxw = maxw + w->max_w;

@@ -51,6 +51,7 @@ SRC := \
 	lib/textarea.c \
 	lib/popup.c \
 	lib/scroll.c \
+	lib/pages.c \
 	lib/entry.c \
 	lib/theme.c \
 	lib/screens.c \

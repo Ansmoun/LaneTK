@@ -15,6 +15,10 @@ struct lane_group {
 
 lane_group *lane_group_new(int horizontal, double spacing, double padding);
 void lane_group_free(lane_group *g);
+void lane_group_ask_min_max(lane_group *g, double minw, double minh,
+                            double maxw, double maxh, double *out_minw,
+                            double *out_minh, double *out_maxw,
+                            double *out_maxh);
 
 void lane_group_add(lane_group *g, lane_widget *child, double weight);
 int lane_group_remove(lane_group *g, lane_widget *child);

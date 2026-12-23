@@ -11,6 +11,16 @@ static void group_layout_adapter(lane_widget *w, double x0, double y0,
     if (g) lane_group_layout(g, x0, y0, x1, y1);
 }
 
+static void group_measure_adapter(const lane_widget *w, double minw,
+                                  double minh, double maxw, double maxh,
+                                  double *out_minw, double *out_minh,
+                                  double *out_maxw, double *out_maxh)
+{
+    lane_group *g = w->cud;
+    if (g) lane_group_ask_min_max(g, minw, minh, maxw, maxh,
+                                  out_minw, out_minh, out_maxw, out_maxh);
+}
+
 lane_group *lane_group_new(int horizontal, double spacing, double padding)
 {
     lane_group *g = calloc(1, sizeof *g);
@@ -19,6 +29,7 @@ lane_group *lane_group_new(int horizontal, double spacing, double padding)
     if (!g->base) { free(g); return NULL; }
     g->base->cud = g;
     g->base->layout = group_layout_adapter;
+    g->base->measure = group_measure_adapter;
     g->horizontal = horizontal;
     g->spacing = spacing > 0 ? spacing : 0;
     g->padding = padding > 0 ? padding : 0;
@@ -82,6 +93,52 @@ void lane_group_clear(lane_group *g)
 int lane_group_count(const lane_group *g)
 {
     return g && g->base ? g->base->nchildren : 0;
+}
+
+void lane_group_ask_min_max(lane_group *g, double minw, double minh,
+                            double maxw, double maxh, double *out_minw,
+                            double *out_minh, double *out_maxw,
+                            double *out_maxh)
+{
+    if (!g || !g->base) return;
+    double sum_min_w = 0, sum_min_h = 0;
+    double sum_max_w = 0, sum_max_h = 0;
+    double peak_min_w = 0, peak_min_h = 0;
+    double peak_max_w = 0, peak_max_h = 0;
+    int n = g->base->nchildren;
+
+    for (int i = 0; i < n; i++) {
+        double nw, nh, xw, xh;
+        lane_widget_ask_min_max(g->base->children[i], 0, 0, 0, 0,
+                                &nw, &nh, &xw, &xh);
+        sum_min_w += nw;
+        sum_min_h += nh;
+        sum_max_w += xw;
+        sum_max_h += xh;
+        if (nw > peak_min_w) peak_min_w = nw;
+        if (nh > peak_min_h) peak_min_h = nh;
+        if (xw > peak_max_w) peak_max_w = xw;
+        if (xh > peak_max_h) peak_max_h = xh;
+    }
+
+    double gaps = (n > 1 ? n - 1 : 0) * g->spacing;
+    double pad2 = g->padding * 2;
+    double rminw, rminh, rmaxw, rmaxh;
+    if (g->horizontal) {
+        rminw = minw + sum_min_w + gaps + pad2;
+        rminh = minh > peak_min_h + pad2 ? minh : peak_min_h + pad2;
+        rmaxw = maxw + sum_max_w + gaps + pad2;
+        rmaxh = maxh > peak_max_h + pad2 ? maxh : peak_max_h + pad2;
+    } else {
+        rminw = minw > peak_min_w + pad2 ? minw : peak_min_w + pad2;
+        rminh = minh + sum_min_h + gaps + pad2;
+        rmaxw = maxw > peak_max_w + pad2 ? maxw : peak_max_w + pad2;
+        rmaxh = maxh + sum_max_h + gaps + pad2;
+    }
+    if (out_minw) *out_minw = rminw;
+    if (out_minh) *out_minh = rminh;
+    if (out_maxw) *out_maxw = rmaxw;
+    if (out_maxh) *out_maxh = rmaxh;
 }
 
 void lane_group_layout(lane_group *g, double x0, double y0,

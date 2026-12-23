@@ -11,6 +11,10 @@ typedef void (*lane_widget_draw_fn)(lane_widget *w, lane_draw *d);
 typedef void (*lane_widget_click_fn)(lane_widget *w, double x, double y, void *ud);
 typedef void (*lane_widget_layout_fn)(lane_widget *w, double x0, double y0,
                                       double x1, double y1);
+typedef void (*lane_widget_measure_fn)(const lane_widget *w, double minw,
+                                       double minh, double maxw, double maxh,
+                                       double *out_minw, double *out_minh,
+                                       double *out_maxw, double *out_maxh);
 typedef void (*lane_widget_mouse_move_fn)(lane_widget *w, double x, double y,
                                           void *ud);
 typedef void (*lane_widget_mouse_button_fn)(lane_widget *w, double x, double y,
@@ -58,6 +62,7 @@ struct lane_widget {
     struct lane_widget *parent;
     struct lane_win *window;
     lane_widget_layout_fn layout;
+    lane_widget_measure_fn measure;
     lane_widget_mouse_move_fn on_mouse_move;
     lane_widget_mouse_button_fn on_mouse_press;
     lane_widget_mouse_button_fn on_mouse_release;

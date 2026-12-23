@@ -3,6 +3,7 @@
 #include "lane/group.h"
 #include "lane/loop.h"
 #include "lane/server.h"
+#include "lane/pages.h"
 #include "lane/widget.h"
 #include "lane/window.h"
 
@@ -168,6 +169,69 @@ static void test_widget_state(void)
     lane_widget_set_focused(w, 0);
     CHECK(w->focused == 0);
     lane_widget_free(w);
+}
+
+static lane_widget *fixed_widget(double minw, double minh,
+                                 double maxw, double maxh)
+{
+    lane_widget *w = lane_widget_new(NULL);
+    if (!w) return NULL;
+    w->min_w = minw;
+    w->min_h = minh;
+    w->max_w = maxw;
+    w->max_h = maxh;
+    return w;
+}
+
+static void test_group_measure(void)
+{
+    lane_group *h = lane_group_new(1, 5, 2);
+    lane_group_add(h, fixed_widget(10, 20, 100, 200), 1);
+    lane_group_add(h, fixed_widget(30, 5, 30, 5), 1);
+    double minw, minh, maxw, maxh;
+    lane_widget_ask_min_max(h->base, 1, 2, 3, 4,
+                            &minw, &minh, &maxw, &maxh);
+    CHECK(minw == 50 && minh == 24 && maxw == 142 && maxh == 204);
+    lane_group_free(h);
+
+    lane_group *v = lane_group_new(0, 5, 2);
+    lane_group_add(v, fixed_widget(10, 20, 100, 200), 1);
+    lane_group_add(v, fixed_widget(30, 5, 30, 5), 1);
+    lane_widget_ask_min_max(v->base, 1, 2, 3, 4,
+                            &minw, &minh, &maxw, &maxh);
+    CHECK(minw == 34 && minh == 36 && maxw == 104 && maxh == 218);
+    lane_group_free(v);
+}
+
+static void test_stack_pages(void)
+{
+    lane_pages *st = lane_pages_new();
+    CHECK(st != NULL);
+    lane_widget *a = fixed_widget(10, 20, 100, 200);
+    lane_widget *b = fixed_widget(30, 5, 30, 5);
+    CHECK(lane_pages_add(st, "a", a) == 0);
+    CHECK(lane_pages_add(st, "b", b) == 0);
+    CHECK(lane_pages_get_active(st) == NULL);
+    CHECK(lane_pages_set_active(st, "a") == 1);
+    CHECK(strcmp(lane_pages_get_active(st), "a") == 0);
+    CHECK(st->base->nchildren == 1 && st->base->children[0] == a);
+
+    double minw, minh, maxw, maxh;
+    lane_widget_ask_min_max(st->base, 1, 2, 3, 4,
+                            &minw, &minh, &maxw, &maxh);
+    CHECK(minw == 31 && minh == 22 && maxw == 103 && maxh == 204);
+
+    lane_widget_layout(st->base, 0, 0, 100, 100);
+    CHECK(a->x == 0 && a->y == 0 && a->w == 100 && a->h == 100);
+    CHECK(lane_pages_set_active(st, "b") == 1);
+    CHECK(st->base->children[0] == b && a->parent == NULL);
+    lane_widget_layout(st->base, 0, 0, 100, 100);
+    CHECK(b->x == 0 && b->y == 0 && b->w == 100 && b->h == 100);
+    CHECK(lane_pages_remove(st, "b") == 1);
+    CHECK(strcmp(lane_pages_get_active(st), "a") == 0);
+    CHECK(lane_pages_remove(st, "a") == 1);
+    CHECK(lane_pages_get_active(st) == NULL);
+    lane_pages_free(st);
 }
 
 static void test_group_layout_adapter(void)
@@ -411,6 +475,8 @@ int main(void)
     test_core_utils();
     test_area_basics();
     test_widget_state();
+    test_group_measure();
+    test_stack_pages();
     test_group_layout_adapter();
     test_entry_focus_and_keys();
     test_window_events();
