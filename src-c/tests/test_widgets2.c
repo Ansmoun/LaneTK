@@ -15,6 +15,18 @@ static int fails;
 
 static int sel_id, closed_id, new_count, dd_change, ck_change, rg_change;
 static char rg_selected_id[64];
+static char dd_selected_id[64];
+static int dd_preview_calls;
+static void cb_dd_id(const char *id, void *ud)
+{ (void)ud; snprintf(dd_selected_id, sizeof dd_selected_id, "%s", id ? id : ""); }
+static void cb_dd_preview(lane_draw *d, const lane_dropdown_item *item,
+                          double x, double y, double w, double h, void *ud)
+{
+    (void)item;
+    (void)ud;
+    dd_preview_calls++;
+    lane_draw_rect(d, x, y, w, h, lane_color_rgba(0.2, 0.4, 0.6, 1));
+}
 static void cb_rg_id(const char *id, void *ud)
 { (void)ud; snprintf(rg_selected_id, sizeof rg_selected_id, "%s", id ? id : ""); }
 static void cb_sel(lane_tabstrip *ts, int id, void *ud)
@@ -76,6 +88,57 @@ int main(void)
           "move clamp a 0");
     CHECK(!lane_dropdown_click_item(dd, 99), "index invalido");
     lane_dropdown_free(dd);
+
+    lane_dropdown *ddf = lane_dropdown_new(NULL);
+    lane_dropdown_add_item(ddf, "a", "Alpha", NULL);
+    lane_dropdown_add_item(ddf, "b", "Beta", NULL);
+    lane_dropdown_add_item(ddf, "c", "Gamma", NULL);
+    lane_dropdown_set_placeholder(ddf, "(elige)");
+    lane_dropdown_set_selected(ddf, "b");
+    CHECK(lane_dropdown_selected(ddf) == 1 &&
+          strcmp(lane_dropdown_selected_id(ddf), "b") == 0,
+          "dropdown seleccion por id");
+    lane_dropdown_set_row_metrics(ddf, 30, 4, 2);
+    lane_widget *ddw = lane_dropdown_widget(ddf);
+    CHECK(ddw && ddw->min_h == 98 && ddw->max_h == 98 &&
+          ddw->min_w == 100 && ddw->max_w == 10000,
+          "dropdown altura reservada Lua");
+    double dd_height = ddw->min_h;
+    lane_dropdown_set_open(ddf, 1);
+    CHECK(lane_dropdown_open(ddf) && ddw->min_h == dd_height,
+          "dropdown abrir no cambia altura");
+    lane_dropdown_set_open(ddf, 0);
+    lane_dropdown_set_select_cb(ddf, cb_dd_id, NULL);
+    CHECK(lane_dropdown_press(ddf, 0, 0, 1) == 1 &&
+          lane_dropdown_open(ddf), "dropdown abre en header");
+    lane_dropdown_motion(ddf, 0, 69);
+    CHECK(lane_dropdown_press(ddf, 0, 69, 1) == 1 &&
+          !lane_dropdown_open(ddf) && strcmp(dd_selected_id, "b") == 0,
+          "dropdown click fila cierra y selecciona");
+    lane_dropdown_press(ddf, 0, 0, 1);
+    lane_dropdown_press(ddf, 0, 43, 1);
+    CHECK(strcmp(dd_selected_id, "a") == 0 &&
+          lane_dropdown_selected(ddf) == 0,
+          "dropdown segunda fila por id");
+    lane_dropdown_set_theme(ddf, &(lane_dropdown_theme){
+        .bg_card = lane_color_rgba(0.1, 0.1, 0.12, 1),
+        .bg_focus = lane_color_rgba(0.2, 0.25, 0.3, 1),
+        .accent = lane_color_rgba(1, 0, 0, 1),
+        .separator = lane_color_rgba(0.4, 0.4, 0.4, 1),
+        .fg = lane_color_rgba(0, 0, 0, 1),
+        .muted = lane_color_rgba(0.5, 0.5, 0.5, 1),
+        .bg = lane_color_rgba(1, 1, 1, 1),
+    });
+    lane_dropdown_set_preview(ddf, cb_dd_preview, NULL);
+    lane_dropdown_set_open(ddf, 1);
+    dd_preview_calls = 0;
+    lane_draw ddraw;
+    CHECK(lane_draw_init_image(&ddraw, 300, 180) == 0, "dropdown draw init");
+    lane_widget_layout(ddw, 10, 10, 260, 108);
+    lane_widget_render(ddw, &ddraw);
+    CHECK(dd_preview_calls == 2, "dropdown preview por fila visible");
+    lane_draw_finish(&ddraw);
+    lane_dropdown_free(ddf);
 
     lane_check *ck = lane_check_new("activar", 0);
     lane_check_set_change_cb(ck, cb_ck, NULL);
