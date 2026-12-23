@@ -111,6 +111,40 @@ int main(void)
     CHECK(1, "bignum set");
     lane_bignum_free(bn);
 
+    lane_bignum_opts bopts;
+    memset(&bopts, 0, sizeof bopts);
+    bopts.value = "45";
+    bopts.size = 28;
+    bopts.caption_size = 10;
+    bopts.color = lane_color_rgba(1, 1, 1, 1);
+    bopts.caption_color = lane_color_rgba(0.55, 0.55, 0.60, 1);
+    bopts.unit_color = lane_color_rgba(0.65, 0.65, 0.70, 1);
+    lane_bignum *full = lane_bignum_new_opts(&bopts);
+    CHECK(full != NULL, "bignum opts new");
+    lane_widget *bw = lane_bignum_widget(full);
+    CHECK(bw != NULL && bw->draw && bw->measure, "bignum widget callbacks");
+    double bw_min, bw_minh, bw_max, bw_maxh;
+    lane_widget_ask_min_max(bw, 0, 0, 0, 0,
+                            &bw_min, &bw_minh, &bw_max, &bw_maxh);
+    CHECK(bw_min > 0 && bw_minh > 0, "bignum medida inicial");
+    CHECK(bw_max == bw_min && bw_maxh == bw_minh, "bignum tamaño fijo Lua");
+    lane_bignum_set_full(full, NULL, "Uso de CPU", NULL);
+    double cap_h = bw_minh;
+    lane_widget_ask_min_max(bw, 0, 0, 0, 0,
+                            &bw_min, &bw_minh, &bw_max, &bw_maxh);
+    CHECK(bw_minh > cap_h, "bignum caption aumenta altura");
+    cap_h = bw_minh;
+    lane_bignum_set_full(full, NULL, NULL, "%");
+    lane_widget_ask_min_max(bw, 0, 0, 0, 0,
+                            &bw_min, &bw_minh, &bw_max, &bw_maxh);
+    CHECK(bw_minh > cap_h, "bignum unit aumenta altura");
+    lane_draw bd;
+    CHECK(lane_draw_init_image(&bd, 300, 200) == 0, "bignum draw init");
+    lane_bignum_draw_in(full, &bd, 10, 10, 250, 150);
+    lane_widget_render(bw, &bd);
+    lane_draw_finish(&bd);
+    lane_bignum_free(full);
+
     lane_pillbar *pb = lane_pillbar_new(3);
     lane_pillbar_set(pb, 0, 0.5, lane_color_rgba(1, 0, 0, 1));
     lane_pillbar_set(pb, 1, 1.7, lane_color_rgba(0, 1, 0, 1));

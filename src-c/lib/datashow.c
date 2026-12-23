@@ -160,51 +160,245 @@ void lane_ring_draw(lane_ring *r, lane_draw *d, double cx, double cy,
 
 struct lane_bignum {
     lane_widget *base;
-    char font_desc[64];
-    char value[64];
-    char unit[32];
+    char *value;
+    char *caption;
+    char *unit;
+    char num_font[64];
+    char unit_font[64];
+    char cap_font[64];
     lane_color color;
+    lane_color caption_color;
+    lane_color unit_color;
+    double num_w, num_h;
+    double unit_w, unit_h;
+    double cap_w, cap_h;
 };
 
-lane_bignum *lane_bignum_new(const char *font_desc, lane_color color)
+static void bignum_draw_adapter(lane_widget *w, lane_draw *d);
+static void bignum_measure_adapter(const lane_widget *w, double minw,
+                                   double minh, double maxw, double maxh,
+                                   double *out_minw, double *out_minh,
+                                   double *out_maxw, double *out_maxh);
+
+static lane_bignum *bignum_alloc(void)
 {
     lane_bignum *bn = calloc(1, sizeof *bn);
     if (!bn) return NULL;
     bn->base = lane_widget_new(NULL);
-    if (!bn->base) { free(bn); return NULL; }
-    snprintf(bn->font_desc, sizeof bn->font_desc, "%s",
-             font_desc && *font_desc ? font_desc : "DejaVu Sans 24");
-    snprintf(bn->unit, sizeof bn->unit, " ");
-    bn->color = color;
+    if (!bn->base) {
+        free(bn);
+        return NULL;
+    }
+    bn->base->cud = bn;
+    bn->base->draw = bignum_draw_adapter;
+    bn->base->measure = bignum_measure_adapter;
     return bn;
 }
 
-static void bn_destroy(lane_widget *w) { (void)w; }
+static int bignum_replace(char **dst, const char *src)
+{
+    char *copy = strdup(src ? src : "");
+    if (!copy) return -1;
+    free(*dst);
+    *dst = copy;
+    return 0;
+}
+
+static void bignum_measure(lane_bignum *bn, lane_draw *d)
+{
+    if (!bn || !d) return;
+    lane_draw_text_extent(d, bn->num_font, bn->value, &bn->num_w, &bn->num_h);
+    bn->unit_w = 0;
+    bn->unit_h = 0;
+    if (bn->unit)
+        lane_draw_text_extent(d, bn->unit_font, bn->unit,
+                              &bn->unit_w, &bn->unit_h);
+    bn->cap_w = 0;
+    bn->cap_h = 0;
+    if (bn->caption && *bn->caption)
+        lane_draw_text_extent(d, bn->cap_font, bn->caption,
+                              &bn->cap_w, &bn->cap_h);
+
+    double w = bn->num_w;
+    if (bn->unit_w > w) w = bn->unit_w;
+    if (bn->cap_w > w) w = bn->cap_w;
+    double h = bn->num_h;
+    if (bn->unit) h += bn->unit_h + 1;
+    if (bn->caption && *bn->caption) h += bn->cap_h + 2;
+    bn->base->min_w = w;
+    bn->base->min_h = h;
+    bn->base->max_w = w;
+    bn->base->max_h = h;
+}
+
+static void bignum_remeasure(lane_bignum *bn)
+{
+    lane_draw d;
+    if (lane_draw_init_image(&d, 1, 1) == 0) {
+        bignum_measure(bn, &d);
+        lane_draw_finish(&d);
+    }
+}
+
+static void bignum_measure_adapter(const lane_widget *w, double minw,
+                                   double minh, double maxw, double maxh,
+                                   double *out_minw, double *out_minh,
+                                   double *out_maxw, double *out_maxh)
+{
+    const lane_bignum *bn = w->cud;
+    if (!bn || !bn->base) return;
+    if (out_minw) *out_minw = minw + bn->base->min_w;
+    if (out_minh) *out_minh = minh + bn->base->min_h;
+    if (out_maxw) *out_maxw = maxw + bn->base->max_w;
+    if (out_maxh) *out_maxh = maxh + bn->base->max_h;
+}
+
+static void bignum_draw_adapter(lane_widget *w, lane_draw *d)
+{
+    lane_bignum *bn = w->cud;
+    if (bn) lane_bignum_draw_in(bn, d, w->x, w->y, w->w, w->h);
+}
+
+static void bignum_changed(lane_bignum *bn)
+{
+    double old_w = bn->base->min_w;
+    double old_h = bn->base->min_h;
+    bignum_remeasure(bn);
+    lane_widget_damage(bn->base);
+    if ((old_w != bn->base->min_w || old_h != bn->base->min_h) &&
+        (bn->base->min_w > bn->base->w || bn->base->min_h > bn->base->h)) {
+        lane_widget *target = bn->base->parent ? bn->base->parent : bn->base;
+        lane_widget_invalidate_layout(target);
+    }
+}
+
+lane_bignum *lane_bignum_new_opts(const lane_bignum_opts *opts)
+{
+    lane_bignum_opts defaults;
+    memset(&defaults, 0, sizeof defaults);
+    defaults.value = "0";
+    defaults.caption = "";
+    defaults.size = 28;
+    defaults.caption_size = 10;
+    defaults.color = lane_color_rgba(0.95, 0.95, 0.95, 1);
+    defaults.caption_color = lane_color_rgba(0.55, 0.55, 0.60, 1);
+    defaults.unit_color = lane_color_rgba(0.65, 0.65, 0.70, 1);
+    if (!opts) opts = &defaults;
+
+    lane_bignum *bn = bignum_alloc();
+    if (!bn) return NULL;
+    int size = opts->size > 0 ? opts->size : 28;
+    int caption_size = opts->caption_size > 0 ? opts->caption_size : 10;
+    snprintf(bn->num_font, sizeof bn->num_font,
+             "DejaVu Sans Bold %d", size);
+    snprintf(bn->unit_font, sizeof bn->unit_font,
+             "DejaVu Sans %d", caption_size);
+    snprintf(bn->cap_font, sizeof bn->cap_font,
+             "DejaVu Sans %d", caption_size);
+    bn->color = opts->color;
+    bn->caption_color = opts->caption_color;
+    bn->unit_color = opts->unit_color;
+    if (bignum_replace(&bn->value, opts->value ? opts->value : "0") != 0 ||
+        bignum_replace(&bn->caption, opts->caption ? opts->caption : "") != 0 ||
+        (opts->unit && bignum_replace(&bn->unit, opts->unit) != 0)) {
+        lane_bignum_free(bn);
+        return NULL;
+    }
+    bignum_remeasure(bn);
+    return bn;
+}
+
+lane_bignum *lane_bignum_new(const char *font_desc, lane_color color)
+{
+    lane_bignum_opts opts;
+    memset(&opts, 0, sizeof opts);
+    opts.value = "0";
+    opts.caption = "";
+    opts.size = 28;
+    opts.caption_size = 10;
+    opts.color = color;
+    opts.caption_color = lane_color_rgba(0.55, 0.55, 0.60, 1);
+    opts.unit_color = lane_color_rgba(0.65, 0.65, 0.70, 1);
+    lane_bignum *bn = lane_bignum_new_opts(&opts);
+    if (bn && font_desc && *font_desc) {
+        snprintf(bn->num_font, sizeof bn->num_font, "%s", font_desc);
+        bignum_remeasure(bn);
+    }
+    return bn;
+}
 
 void lane_bignum_free(lane_bignum *bn)
 {
     if (!bn) return;
-    bn->base->destroy = bn_destroy;
-    lane_widget_free(bn->base);
+    free(bn->value);
+    free(bn->caption);
+    free(bn->unit);
+    if (bn->base) {
+        bn->base->destroy = NULL;
+        bn->base->ud = NULL;
+        lane_widget_free(bn->base);
+    }
     free(bn);
+}
+
+void lane_bignum_set_full(lane_bignum *bn, const char *value,
+                          const char *caption, const char *unit)
+{
+    if (!bn) return;
+    int changed = 0;
+    if (value) {
+        if (bignum_replace(&bn->value, value) != 0) return;
+        changed = 1;
+    }
+    if (caption) {
+        if (bignum_replace(&bn->caption, caption) != 0) return;
+        changed = 1;
+    }
+    if (unit) {
+        if (bignum_replace(&bn->unit, unit) != 0) return;
+        changed = 1;
+    }
+    if (changed) bignum_changed(bn);
 }
 
 void lane_bignum_set(lane_bignum *bn, const char *value, const char *unit)
 {
-    if (!bn) return;
-    snprintf(bn->value, sizeof bn->value, "%s", value ? value : "");
-    snprintf(bn->unit, sizeof bn->unit, "%s", unit ? unit : "");
+    lane_bignum_set_full(bn, value, NULL, unit);
+}
+
+void lane_bignum_draw_in(lane_bignum *bn, lane_draw *d, double x, double y,
+                         double w, double h)
+{
+    if (!bn || !d) return;
+    (void)h;
+    bignum_measure(bn, d);
+    if (w <= 0) w = bn->base->min_w;
+    double cx = x + w / 2;
+    double ty = y;
+    lane_draw_text(d, cx - bn->num_w / 2, ty, bn->num_font, bn->color,
+                   bn->value);
+    ty += bn->num_h;
+    if (bn->unit) {
+        lane_draw_text(d, cx - bn->unit_w / 2, ty + 1, bn->unit_font,
+                       bn->unit_color, bn->unit);
+        ty += bn->unit_h + 1;
+    }
+    if (bn->caption && *bn->caption)
+        lane_draw_text(d, cx - bn->cap_w / 2, ty + 2, bn->cap_font,
+                       bn->caption_color, bn->caption);
 }
 
 void lane_bignum_draw(lane_bignum *bn, lane_draw *d, double x, double y)
 {
-    if (!bn || !d) return;
-    lane_draw_text(d, x, y, bn->font_desc, bn->color, bn->value);
-    double tw = 0;
-    lane_draw_text_width(d, bn->font_desc, bn->value, &tw);
-    if (bn->unit[0] != ' ' || bn->unit[1] != '\0')
-        lane_draw_text(d, x + tw + 6, y + 10, "DejaVu Sans 12",
-                       lane_color_rgba(0.6, 0.6, 0.6, 1), bn->unit);
+    if (!bn) return;
+    double w = bn->base->w > 0 ? bn->base->w : bn->base->min_w;
+    double h = bn->base->h > 0 ? bn->base->h : bn->base->min_h;
+    lane_bignum_draw_in(bn, d, x, y, w, h);
+}
+
+lane_widget *lane_bignum_widget(lane_bignum *bn)
+{
+    return bn ? bn->base : NULL;
 }
 
 struct lane_pillbar {

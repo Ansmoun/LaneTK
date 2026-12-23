@@ -26,10 +26,27 @@ void lane_ring_set(lane_ring *r, double pct);
 void lane_ring_draw(lane_ring *r, lane_draw *d, double cx, double cy,
                     double radius, double thickness, const char *font_desc);
 
+typedef struct {
+    const char *value;
+    const char *caption;
+    const char *unit;
+    int size;
+    int caption_size;
+    lane_color color;
+    lane_color caption_color;
+    lane_color unit_color;
+} lane_bignum_opts;
+
 lane_bignum *lane_bignum_new(const char *font_desc, lane_color color);
+lane_bignum *lane_bignum_new_opts(const lane_bignum_opts *opts);
 void lane_bignum_free(lane_bignum *bn);
 void lane_bignum_set(lane_bignum *bn, const char *value, const char *unit);
+void lane_bignum_set_full(lane_bignum *bn, const char *value,
+                          const char *caption, const char *unit);
 void lane_bignum_draw(lane_bignum *bn, lane_draw *d, double x, double y);
+void lane_bignum_draw_in(lane_bignum *bn, lane_draw *d, double x, double y,
+                         double w, double h);
+lane_widget *lane_bignum_widget(lane_bignum *bn);
 
 lane_pillbar *lane_pillbar_new(int npills);
 void lane_pillbar_free(lane_pillbar *pb);
