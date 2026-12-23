@@ -14,6 +14,9 @@ static int fails;
 } while (0)
 
 static int sel_id, closed_id, new_count, dd_change, ck_change, rg_change;
+static char rg_selected_id[64];
+static void cb_rg_id(const char *id, void *ud)
+{ (void)ud; snprintf(rg_selected_id, sizeof rg_selected_id, "%s", id ? id : ""); }
 static void cb_sel(lane_tabstrip *ts, int id, void *ud)
 { (void)ts; (void)ud; sel_id = id; }
 static void cb_close(lane_tabstrip *ts, int id, void *ud)
@@ -91,6 +94,40 @@ int main(void)
     lane_radiogroup_select(rg, 5, 0);
     CHECK(lane_radiogroup_selected(rg) == 1, "radio index invalido ignorado");
     lane_radiogroup_free(rg);
+
+    lane_radiogroup *rgf = lane_radiogroup_new(NULL);
+    lane_radiogroup_add_item(rgf, "a-id", "A");
+    lane_radiogroup_add_item(rgf, "b-id", "B");
+    lane_radiogroup_set_selected(rgf, "b-id");
+    CHECK(lane_radiogroup_selected(rgf) == 1 &&
+          strcmp(lane_radiogroup_selected_id(rgf), "b-id") == 0,
+          "radio seleccion por id");
+    lane_radiogroup_set_select_cb(rgf, cb_rg_id, NULL);
+    CHECK(lane_radiogroup_press(rgf, 0, 35, 1) == 1 &&
+          strcmp(rg_selected_id, "b-id") == 0,
+          "radio click misma opcion notifica");
+    CHECK(lane_radiogroup_press(rgf, 0, 5, 1) == 1 &&
+          strcmp(rg_selected_id, "a-id") == 0,
+          "radio click cambia id");
+    CHECK(!lane_radiogroup_press(rgf, 0, 1000, 1), "radio click fuera");
+    lane_radiogroup_set_row_h(rgf, 40);
+    lane_widget *rgw = lane_radiogroup_widget(rgf);
+    CHECK(rgw && rgw->min_h == 80 && rgw->max_h == 80 &&
+          rgw->min_w == 100 && rgw->max_w == 10000,
+          "radio medidas dinamicas Lua");
+    lane_radiogroup_theme rt = {
+        .bg_focus = lane_color_rgba(0.1, 0.2, 0.3, 1),
+        .separator = lane_color_rgba(0.4, 0.4, 0.4, 1),
+        .accent = lane_color_rgba(1, 0, 0, 1),
+        .fg = lane_color_rgba(1, 1, 1, 1),
+    };
+    lane_radiogroup_set_theme(rgf, &rt);
+    lane_draw rd;
+    CHECK(lane_draw_init_image(&rd, 300, 150) == 0, "radio draw init");
+    lane_widget_layout(rgw, 10, 10, 260, 90);
+    lane_widget_render(rgw, &rd);
+    lane_draw_finish(&rd);
+    lane_radiogroup_free(rgf);
 
     lane_spark *sp = lane_spark_new(4, lane_color_rgba(1, 0, 0, 1),
                                     lane_color_rgba(0, 0, 0, 0));
