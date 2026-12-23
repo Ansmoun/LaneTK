@@ -23,6 +23,8 @@ typedef enum {
 
 #define LANE_WIN_POS_DEFAULT 0
 #define LANE_WIN_POS_CENTER (-2)
+#define LANE_WIN_SHAPE_BOUNDING 0
+#define LANE_WIN_SHAPE_INPUT 2
 
 typedef struct {
     int keycode;
@@ -112,6 +114,11 @@ void lane_win_shape_rounded(lane_win *w, double radius, int pass_input);
  * Fail-soft si libxcb-shape no esta disponible (dlopen). */
 void lane_win_shape_rectangles(lane_win *w, int kind,
                                const xcb_rectangle_t *rects, int n);
+void lane_win_shape_clear(lane_win *w, int kind);
+void lane_win_shape_mask(lane_win *w, xcb_pixmap_t pixmap, int x, int y);
+void lane_win_shape_combine(lane_win *dst, lane_win *src,
+                            int x, int y);
+void lane_win_shape_offset(lane_win *w, int x, int y, int kind);
 void lane_win_grab_pointer(lane_win *w);
 void lane_win_ungrab_pointer(lane_win *w);
 int lane_win_query_pointer(lane_win *w, int *x, int *y);

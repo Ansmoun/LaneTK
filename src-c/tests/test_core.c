@@ -407,6 +407,30 @@ static void test_window_events(void)
     lane_win_geometry(win, &nx, &ny, NULL, NULL);
     CHECK(nx == x + 5 && ny == y + 7);
 
+    xcb_connection_t *conn = lane_server_conn(s);
+    xcb_pixmap_t pixmap = xcb_generate_id(conn);
+    xcb_create_pixmap(conn, 1, pixmap, lane_server_root(s), 1, 1);
+    lane_win_shape_clear(win, LANE_WIN_SHAPE_BOUNDING);
+    lane_win_shape_offset(win, 2, 3, LANE_WIN_SHAPE_BOUNDING);
+    lane_win_shape_mask(win, pixmap, 0, 0);
+    lane_win_shape_rounded(win, 4.0, 0);
+    lane_win_opts other_opts = opts;
+    other_opts.x = 200;
+    other_opts.y = 200;
+    other_opts.w = 20;
+    other_opts.h = 20;
+    other_opts.on_key = NULL;
+    other_opts.on_mouse = NULL;
+    lane_win *other = lane_win_new(s, &other_opts);
+    CHECK(other != NULL);
+    if (other) {
+        lane_win_shape_combine(win, other, 0, 0);
+        lane_win_free(other);
+    }
+    xcb_free_pixmap(conn, pixmap);
+    xcb_flush(conn);
+    CHECK(xcb_connection_has_error(conn) == 0);
+
     lane_win_draw(win);
     lane_win_add_damage(win, 0, 0, 120, 60);
     CHECK(lane_win_damage_union_ratio(win) == 1.0);

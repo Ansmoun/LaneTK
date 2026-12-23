@@ -72,23 +72,36 @@ typedef void (*xcb_shape_rectangles_fn)(xcb_connection_t *, uint8_t,
                                         uint8_t, uint8_t, xcb_window_t,
                                         int16_t, int16_t, uint32_t,
                                         const xcb_rectangle_t *);
+typedef void (*xcb_shape_mask_fn)(xcb_connection_t *, uint8_t, uint8_t,
+                                  xcb_window_t, int16_t, int16_t,
+                                  xcb_pixmap_t);
+typedef void (*xcb_shape_combine_fn)(xcb_connection_t *, uint8_t, uint8_t,
+                                     uint8_t, xcb_window_t, int16_t, int16_t,
+                                     xcb_window_t);
+typedef void (*xcb_shape_offset_fn)(xcb_connection_t *, uint8_t,
+                                    xcb_window_t, int16_t, int16_t);
+
+static void *win_shape_symbol(const char *name)
+{
+    static void *so;
+    static int resolved;
+    if (!resolved) {
+        resolved = 1;
+        so = dlopen("libxcb-shape.so.0", RTLD_LAZY);
+    }
+    return so ? dlsym(so, name) : NULL;
+}
 
 static void win_shape_rects(lane_win *w, uint8_t kind,
                             const xcb_rectangle_t *rects, int n)
 {
-    static xcb_shape_rectangles_fn fn;
-    static int resolved;
-
-    if (!resolved) {
-        resolved = 1;
-        void *so = dlopen("libxcb-shape.so.0", RTLD_LAZY);
-        if (so) {
-            fn = (xcb_shape_rectangles_fn)dlsym(so, "xcb_shape_rectangles");
-            if (!fn) dlclose(so);
-        }
-        if (!fn)
-            LANE_LOGW("window",
-                      "libxcb-shape no disponible: shape ignorado");
+    static int warned;
+    xcb_shape_rectangles_fn fn =
+        (xcb_shape_rectangles_fn)win_shape_symbol("xcb_shape_rectangles");
+    if (!fn && !warned) {
+        warned = 1;
+        LANE_LOGW("window",
+                  "libxcb-shape no disponible: shape ignorado");
     }
     if (!fn || !w || w->destroyed) return;
     fn(w->c, XCB_SHAPE_SO_SET, kind, XCB_CLIP_ORDERING_UNSORTED, w->id, 0,
@@ -743,6 +756,46 @@ void lane_win_shape_rounded(lane_win *w, double radius, int pass_input)
             }
         }
     }
+    xcb_flush(w->c);
+}
+
+void lane_win_shape_clear(lane_win *w, int kind)
+{
+    if (!w || w->destroyed) return;
+    win_shape_rects(w, (uint8_t)kind, NULL, 0);
+    xcb_flush(w->c);
+}
+
+void lane_win_shape_mask(lane_win *w, xcb_pixmap_t pixmap, int x, int y)
+{
+    if (!w || w->destroyed) return;
+    xcb_shape_mask_fn fn =
+        (xcb_shape_mask_fn)win_shape_symbol("xcb_shape_mask");
+    if (!fn) return;
+    fn(w->c, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_BOUNDING, w->id,
+       (int16_t)x, (int16_t)y, pixmap);
+    xcb_flush(w->c);
+}
+
+void lane_win_shape_combine(lane_win *dst, lane_win *src,
+                            int x, int y)
+{
+    if (!dst || !src || dst->destroyed || src->destroyed) return;
+    xcb_shape_combine_fn fn =
+        (xcb_shape_combine_fn)win_shape_symbol("xcb_shape_combine");
+    if (!fn) return;
+    fn(dst->c, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_BOUNDING,
+       XCB_SHAPE_SK_BOUNDING, dst->id, (int16_t)x, (int16_t)y, src->id);
+    xcb_flush(dst->c);
+}
+
+void lane_win_shape_offset(lane_win *w, int x, int y, int kind)
+{
+    if (!w || w->destroyed) return;
+    xcb_shape_offset_fn fn =
+        (xcb_shape_offset_fn)win_shape_symbol("xcb_shape_offset");
+    if (!fn) return;
+    fn(w->c, (uint8_t)kind, w->id, (int16_t)x, (int16_t)y);
     xcb_flush(w->c);
 }
 
