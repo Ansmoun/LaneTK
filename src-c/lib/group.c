@@ -178,8 +178,11 @@ void lane_group_layout(lane_group *g, double x0, double y0,
     double total_weight = 0;
     for (int i = 0; i < n; i++) {
         lane_widget *c = base->children[i];
-        double cmin = g->horizontal ? c->min_w : c->min_h;
-        double cmax = g->horizontal ? c->max_w : c->max_h;
+        double cminw, cminh, cmaxw, cmaxh;
+        lane_widget_ask_min_max(c, 0, 0, 0, 0,
+                                &cminw, &cminh, &cmaxw, &cmaxh);
+        double cmin = g->horizontal ? cminw : cminh;
+        double cmax = g->horizontal ? cmaxw : cmaxh;
         minsv[i] = cmin;
         maxsv[i] = cmax;
         rigidv[i] = (cmax <= cmin);
@@ -231,10 +234,7 @@ void lane_group_layout(lane_group *g, double x0, double y0,
         for (int i = 0; i < n; i++) {
             lane_widget *c = base->children[i];
             double right = cx + sizes_p[i];
-            c->x = cx;
-            c->y = py0;
-            c->w = right - cx;
-            c->h = py1 - py0;
+            lane_widget_layout(c, cx, py0, right, py1);
             cx = right + g->spacing;
         }
     } else {
@@ -242,10 +242,7 @@ void lane_group_layout(lane_group *g, double x0, double y0,
         for (int i = 0; i < n; i++) {
             lane_widget *c = base->children[i];
             double bottom = cy + sizes_p[i];
-            c->x = px0;
-            c->y = cy;
-            c->w = px1 - px0;
-            c->h = bottom - cy;
+            lane_widget_layout(c, px0, cy, px1, bottom);
             cy = bottom + g->spacing;
         }
     }

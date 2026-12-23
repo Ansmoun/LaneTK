@@ -191,6 +191,63 @@ static lane_widget *fixed_widget(double minw, double minh,
     return w;
 }
 
+typedef struct {
+    int measures;
+    int layouts;
+} dynamic_ctx;
+
+static void dynamic_measure(const lane_widget *w, double minw, double minh,
+                            double maxw, double maxh, double *out_minw,
+                            double *out_minh, double *out_maxw,
+                            double *out_maxh)
+{
+    dynamic_ctx *ctx = w->cud;
+    ctx->measures++;
+    if (out_minw) *out_minw = minw + 40;
+    if (out_minh) *out_minh = minh + 10;
+    if (out_maxw) *out_maxw = maxw + 80;
+    if (out_maxh) *out_maxh = maxh + 20;
+}
+
+static void dynamic_layout(lane_widget *w, double x0, double y0,
+                           double x1, double y1)
+{
+    (void)x0;
+    (void)y0;
+    (void)x1;
+    (void)y1;
+    dynamic_ctx *ctx = w->cud;
+    ctx->layouts++;
+}
+
+static lane_widget *dynamic_widget(dynamic_ctx *ctx)
+{
+    lane_widget *w = lane_widget_new(NULL);
+    if (!w) return NULL;
+    w->cud = ctx;
+    w->measure = dynamic_measure;
+    w->layout = dynamic_layout;
+    return w;
+}
+
+static void test_group_dynamic_measure(void)
+{
+    dynamic_ctx ctx = {0};
+    lane_group *g = lane_group_new(1, 0, 0);
+    lane_widget *a = dynamic_widget(&ctx);
+    lane_widget *b = fixed_widget(20, 10, 100, 20);
+    CHECK(g != NULL && a != NULL && b != NULL);
+    if (!g || !a || !b) return;
+    lane_group_add(g, a, 1);
+    lane_group_add(g, b, 1);
+    lane_widget_layout(g->base, 0, 0, 100, 30);
+    CHECK(ctx.measures == 1);
+    CHECK(ctx.layouts == 1);
+    CHECK(a->x == 0 && a->w == 60);
+    CHECK(b->x == 60 && b->w == 40);
+    lane_group_free(g);
+}
+
 static void test_group_measure(void)
 {
     lane_group *h = lane_group_new(1, 5, 2);
@@ -508,6 +565,7 @@ int main(void)
     test_area_basics();
     test_widget_state();
     test_group_measure();
+    test_group_dynamic_measure();
     test_stack_pages();
     test_group_layout_adapter();
     test_entry_focus_and_keys();
